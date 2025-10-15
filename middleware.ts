@@ -1,37 +1,63 @@
 import { facilitator } from "@coinbase/x402";
 import { Address } from "viem";
-import { paymentMiddleware } from "x402-next";
+import { paymentMiddleware, Network, Resource } from "x402-next";
 
+const facilitatorUrl = process.env.NEXT_PUBLIC_FACILITATOR_URL as Resource;
 const payTo = process.env.RESOURCE_WALLET_ADDRESS as Address;
+const network = process.env.NETWORK as Network;
 
-export const middleware = paymentMiddleware(
+// The CDP API key ID and secret are required to use the mainnet facilitator
+if (!payTo || !process.env.CDP_API_KEY_ID || !process.env.CDP_API_KEY_SECRET) {
+  console.error("Missing required environment variables");
+  process.exit(1);
+}
+
+const baseMiddleware = paymentMiddleware(
   payTo,
   {
     "/protected": {
       price: "$0.001",
-      network: "base",
+      network: network,
       config: {
         description: "Access to protected content",
       },
     },
     "/api/generate": {
       price: "$0.0001",
-      network: "base",
+      network: network,
       config: {
         description: "AI generation service",
       },
     },
+    "/api/solveTask": {
+      price: "$0.0001",
+      network: network,
+      config: {
+        description: "AI agent task solving service",
+      },
+    },
   },
-  facilitator,
+  // network === "base-sepolia" ? { url: facilitatorUrl } : facilitator,
+  { url: facilitatorUrl },
   {
-    appName: "Mainnet x402 Demo",
-    appLogo: "/x402-icon-blue.png",
-    sessionTokenEndpoint: "/api/x402/session-token",
+    appName: "Bazaaro",
+    // appLogo: "/assets/bazaaro.png",
+    // sessionTokenEndpoint: "/api/x402/session-token",
   },
 );
 
+export async function middleware(request: any) {
+  // Only run payment middleware for POST requests
+  if (request.method !== "POST") {
+    return baseMiddleware(request);
+  }
+
+  // For non-POST requests, continue without payment middleware
+  return;
+}
+
 // Configure which paths the middleware should run on
 export const config = {
-  matcher: ["/protected/:path*", "/api/generate"],
+  matcher: ["/protected/:path*", "/api/generate", "/api/solveTask"],
   runtime: "nodejs",
 };

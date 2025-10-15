@@ -62,6 +62,11 @@ export default function TestPage() {
         }
 
         // Wrap fetch with x402 payment handling
+        console.log("Wallet client:", walletClient);
+        console.log("Wallet client type:", typeof walletClient);
+        console.log("Wallet client chain:", walletClient?.chain);
+        console.log("Wallet client account:", walletClient?.account);
+
         const fetchWithPayment = wrapFetchWithPayment(
           fetch,
           walletClient as unknown as Parameters<typeof wrapFetchWithPayment>[1]
@@ -69,7 +74,7 @@ export default function TestPage() {
 
         console.log("fetching with payment for prompt:", prompt);
 
-        const apiResponse = await fetchWithPayment("/api/generate", {
+        const apiResponse = await fetchWithPayment("/api/solveTask", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -77,11 +82,22 @@ export default function TestPage() {
           body: JSON.stringify({ prompt }),
         });
 
+        console.log("API response status:", apiResponse.status);
+        console.log("API response headers:", Object.fromEntries(apiResponse.headers.entries()));
+
         if (!apiResponse.ok) {
-          throw new Error(`HTTP error! status: ${apiResponse.status}`);
+          const errorText = await apiResponse.text();
+          console.error("API error response:", errorText);
+
+          if (apiResponse.status === 402) {
+            throw new Error(`Payment Required (402): ${errorText}`);
+          } else {
+            throw new Error(`HTTP error! status: ${apiResponse.status}, message: ${errorText}`);
+          }
         }
 
         const data = await apiResponse.json();
+        console.log("API response data:", data);
         setResponse(JSON.stringify(data, null, 2));
       } catch (err) {
         console.error("Error calling protected API:", err);
