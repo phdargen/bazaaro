@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import '@coinbase/onchainkit/styles.css';
 
 :root {
   --background: #ffffff;

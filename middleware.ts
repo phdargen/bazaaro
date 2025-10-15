@@ -14,6 +14,13 @@ export const middleware = paymentMiddleware(
         description: "Access to protected content",
       },
     },
+    "/api/generate": {
+      price: "$0.0001",
+      network: "base",
+      config: {
+        description: "AI generation service",
+      },
+    },
   },
   facilitator,
   {
@@ -25,6 +32,6 @@ export const middleware = paymentMiddleware(
 
 // Configure which paths the middleware should run on
 export const config = {
-  matcher: ["/protected/:path*"],
+  matcher: ["/protected/:path*", "/api/generate"],
   runtime: "nodejs",
 };

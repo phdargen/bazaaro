@@ -21,6 +21,12 @@ export default function Home() {
               >
                 Live demo
               </Link>
+              <Link
+                href="/test"
+                className="px-6 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-mono transition-colors text-white"
+              >
+                API Test
+              </Link>
             </div>
           </div>
         </section>
