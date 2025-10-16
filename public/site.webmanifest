@@ -1,21 +1,18 @@
 {
-  "name": "x402.org",
-  "short_name": "x402",
+  "name": "Bazaaro",
+  "short_name": "Bazaaro",
+  "description": "Bazaaro - The x402 aggregator",
   "icons": [
     {
-      "src": "/web-app-manifest-192x192.png",
-      "sizes": "192x192",
+      "src": "/bazaaro.png",
+      "sizes": "1024x1024",
       "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "/web-app-manifest-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any maskable"
     }
   ],
-  "theme_color": "#ffffff",
+  "theme_color": "#000000",
   "background_color": "#ffffff",
-  "display": "standalone"
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/"
 }

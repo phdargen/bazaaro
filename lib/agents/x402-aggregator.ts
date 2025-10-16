@@ -119,8 +119,8 @@ IMPORTANT:
       "Intelligently constructs API requests and executes x402 API calls in parallel with automatic payment handling",
     model,
     tools: executorTool,
-    disallowTransferToParent: true,
-    disallowTransferToPeers: true,
+    // disallowTransferToParent: true,
+    // disallowTransferToPeers: true,
     outputKey: "execution_results",
     instruction: ctx => {
       const selectedServices = ctx.state.selected_services || [];

@@ -26,14 +26,12 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        {/* Favicon for all browsers */}
-        <link rel="icon" href="/bazaaro.png" type="image/png" sizes="any" />
+        {/* ONLY Bazaaro favicon */}
+        <link rel="icon" href="/bazaaro.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/bazaaro.png" />
 
-        {/* Apple (iOS/iPadOS) home screen icon */}
-        <link rel="apple-touch-icon" href="/bazaaro.png" sizes="180x180" />
-
-        {/* Optional: set the app title for iOS */}
-        <meta name="apple-mobile-web-app-title" content="Bazaaro" />
+        {/* Web App Manifest */}
+        <link rel="manifest" href="/site.webmanifest" />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
