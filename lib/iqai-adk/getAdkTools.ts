@@ -16,23 +16,9 @@ export type AdkTool = BaseTool;
  */
 export async function getAdkTools(agentKit: AgentKit): Promise<BaseTool[]> {
   const { tools, toolHandler } = await getMcpTools(agentKit);
-  
-  // Wrap toolHandler with debug logging
-  const debugToolHandler = async (name: string, args: unknown) => {
-    console.log(`🔧 Invoking action: ${name} with args:`, args);
-    
-    try {
-      const result = await toolHandler(name, args);
-      console.log(`✅ Result:`, result);
-      return result;
-    } catch (error) {
-      console.error(`❌ Error invoking ${name}:`, error);
-      throw error;
-    }
-  };
-  
+   
   const baseTools = await Promise.all(
-    tools.map(async mcpTool => convertMcpToolToBaseTool({ mcpTool, toolHandler: debugToolHandler })),
+    tools.map(async mcpTool => convertMcpToolToBaseTool({ mcpTool, toolHandler: toolHandler })),
   );
   return baseTools;
 }

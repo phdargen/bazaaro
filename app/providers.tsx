@@ -12,7 +12,7 @@ export function Providers(props: { children: ReactNode }) {
       config={{
         appearance: {
           mode: "auto",
-          logo: "/x402-icon-blue.png",
+          logo: "bazaaro.png",
           name: "Bazaaro x402 Demo",
           theme: 'default',
         },

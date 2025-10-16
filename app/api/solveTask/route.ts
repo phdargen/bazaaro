@@ -84,12 +84,10 @@ export async function POST(request: NextRequest) {
       `,
       )
       .withTools(...tools)
-      .withAfterToolCallback(async (context, result) => {
+      .withAfterToolCallback(async (tool, args, toolContext, toolResponse) => {
         console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-        console.log(`✅ Tool Execution Complete: ${context.name}`);
-        console.log(`   Result Type: ${typeof result}`);
-        console.log(`   Result Value:`, result);
-        console.log(`   Result JSON:`, JSON.stringify(result, null, 2));
+        console.log(`✅ Tool Execution Complete: ${tool.name} with args:`, args);
+        console.log(`   Tool Response:`, toolResponse.content.text);
         console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
       })
       .build();
