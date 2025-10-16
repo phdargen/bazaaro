@@ -1,37 +1,179 @@
-# x402-next Example App
+# Bazaaro - AI x402 Service Aggregator
 
-This is a Next.js application that demonstrates how to use the `x402-next` middleware to implement paywall functionality in your Next.js routes.
+This is a Next.js application that demonstrates advanced x402 integration with AI agents. The app includes:
+- **x402 paywall protection** using `x402-next` middleware
+- **AI agent task solving** using Coinbase AgentKit and ADK-TS
+- **x402 service aggregator** - An intelligent multi-agent workflow that discovers, plans, and calls multiple x402 endpoints within budget
 
 ## Prerequisites
 
 - Node.js v20+ (install via [nvm](https://github.com/nvm-sh/nvm))
-- pnpm v10 (install via [pnpm.io/installation](https://pnpm.io/installation))
+- npm (comes with Node.js)
 - A valid Ethereum address for receiving payments
+- Coinbase CDP API credentials
+- Redis instance (Upstash recommended)
+
+## Environment Variables
+
+Create a `.env.local` file with the following variables:
+
+```bash
+# Wallet Configuration
+RESOURCE_WALLET_ADDRESS=0x...           # Your Ethereum address for receiving payments
+NETWORK=base-sepolia                     # or 'base' for mainnet
+NETWORK_ID=base-sepolia                  # CDP network ID
+
+# Coinbase CDP Configuration
+CDP_API_KEY_ID=...
+CDP_API_KEY_SECRET=...
+CDP_WALLET_SECRET=...                    # Optional: for persistent wallet
+ADDRESS=0x...                            # Optional: specific wallet address
+RPC_URL=...                              # Optional: custom RPC endpoint
+
+# x402 Facilitator
+NEXT_PUBLIC_FACILITATOR_URL=https://x402-facilitator.base.org
+
+# Redis Configuration (for x402 service caching)
+REDIS_URL=https://your-redis-instance.upstash.io
+REDIS_TOKEN=your-redis-token
+
+# LLM Configuration
+LLM_MODEL=gemini-2.0-flash-exp          # Optional: default model for agents
+```
 
 ## Setup
 
-1. Copy `.env.local` to `.env` and add your Ethereum address to receive payments:
-
+1. Install dependencies:
 ```bash
-cp .env.local .env
+npm install
 ```
 
-2. Install and build all packages from the typescript examples root:
+2. Build the application:
 ```bash
-cd ../../
-pnpm install
-pnpm build
-cd fullstack/mainnet
+npm run build
 ```
 
-2. Install and start the Next.js example:
+3. Start the development server:
 ```bash
-pnpm dev
+npm run dev
 ```
 
-## Example Routes
+## API Endpoints
 
-The app includes protected routes that require payment to access:
+The app includes several protected routes that require payment to access:
+
+### 1. `/api/solveTask` - AI x402 Service Aggregator ($1.00)
+
+**The main feature**: An intelligent multi-agent system that aggregates multiple x402 services to solve user tasks.
+
+**How it works:**
+1. **Discovery Agent**: Searches Redis cache for relevant x402 services within budget
+2. **Planning Agent**: Creates optimal budget allocation across selected services ($0.90 budget, keeping $0.10 profit)
+3. **Executor Agent**: Makes parallel x402 API calls with automatic payment handling
+4. **Aggregator Agent**: Synthesizes final answer with detailed cost breakdown
+
+**Request:**
+```bash
+curl -X POST http://localhost:3000/api/solveTask \
+  -H "Content-Type: application/json" \
+  -H "X-PAYMENT: <payment-proof>" \
+  -d '{"prompt": "What are the latest trends in DeFi?"}'
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "finalAnswer": "Synthesized answer from all endpoints...",
+  "endpointsUsed": [
+    {
+      "resource": "https://api.example.com/endpoint",
+      "description": "Service description",
+      "cost": "0.25 USDC",
+      "inputArgs": {"query": "DeFi trends"},
+      "response": {"data": "..."}
+    }
+  ],
+  "totalCost": "0.85 USDC",
+  "profit": "0.15 USDC",
+  "failedEndpoints": [],
+  "executionTimeInSeconds": 12.5,
+  "timestamp": "2025-10-16T..."
+}
+```
+
+### 2. `/api/list` - x402 Service Discovery ($0.0001)
+
+Lists available x402 services with optional price filtering.
+
+**Request:**
+```bash
+curl "http://localhost:3000/api/list?maxUsdcPrice=0.1" \
+  -H "X-PAYMENT: <payment-proof>"
+```
+
+### 3. `/api/generate` - AI Generation Service ($0.0001)
+
+Simple AI generation endpoint.
+
+### 4. `/protected` - Protected Page ($0.001)
+
+Example protected page route requiring payment to access.
+
+## x402 Service Cache Management
+
+The application uses Redis to cache x402 service discovery results for performance.
+
+### Manual Cache Refresh
+
+Run the cache refresh script manually:
+
+```bash
+npx tsx scripts/refresh-x402-cache.ts
+```
+
+### Automated Daily Refresh
+
+A GitHub Action workflow automatically refreshes the cache daily at 00:00 UTC. Configure these secrets in your repository:
+
+- `CDP_API_KEY_ID`
+- `CDP_API_KEY_SECRET`
+- `CDP_WALLET_SECRET`
+- `NETWORK_ID`
+- `REDIS_URL`
+- `REDIS_TOKEN`
+
+The workflow is located at `.github/workflows/refresh-x402-cache.yml`.
+
+## Architecture
+
+### Multi-Agent Workflow
+
+The x402 aggregator uses ADK-TS sequential agent workflow:
+
+```
+User Prompt
+    ↓
+[Discovery Agent] → Finds relevant services in Redis cache
+    ↓
+[Planning Agent] → Creates budget allocation plan
+    ↓
+[Executor Agent] → Makes parallel x402 calls
+    ↓
+[Aggregator Agent] → Synthesizes final answer
+    ↓
+Final Response
+```
+
+### Key Components
+
+- **`lib/redis/`** - Redis client and x402 cache management
+- **`lib/tools/`** - Custom ADK tools for service discovery and execution
+- **`lib/agents/`** - Multi-agent workflow configuration
+- **`lib/actions/x402/`** - x402 action providers and utilities
+- **`scripts/`** - Maintenance scripts (cache refresh)
+
+## Middleware Configuration
 
 ### Protected Page Route
 The `/protected` route requires a payment of $0.001 to access. The route is protected using the x402-next middleware:

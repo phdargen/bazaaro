@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  AgentKit,
-  walletActionProvider,
-  CdpEvmWalletProvider,
-  pythActionProvider,
-} from "@coinbase/agentkit";
+import { AgentKit, CdpEvmWalletProvider } from "@coinbase/agentkit";
 import { x402ActionProvider } from "@/lib/actions/x402";
-import { AgentBuilder } from "@iqai/adk";
-import { getAdkTools } from "@/lib/iqai-adk";
+import { createX402AggregatorRunner } from "@/lib/agents/x402-aggregator";
+import { getCachedServices } from "@/lib/redis/x402Cache";
+
+const BUDGET = 0.9; // $0.90 budget (keeping 10% profit from $1.00 endpoint price)
 
 /**
  * Initialize AgentKit instance
@@ -29,23 +26,24 @@ async function getAgentKit(): Promise<AgentKit> {
     rpcUrl: process.env.RPC_URL,
   });
 
-  console.log("address", walletProvider.getAddress());
-
   // Initialize AgentKit with action providers
   const agentkit = await AgentKit.from({
     walletProvider,
-    actionProviders: [pythActionProvider(), ...x402ActionProvider(), walletActionProvider()],
+    actionProviders: [...x402ActionProvider()],
   });
 
   return agentkit;
 }
 
 /**
- * Protected API endpoint that requires x402 payment to access.
- * Uses AgentKit with iqai-adk to solve tasks via an AI agent.
+ * x402 Service Aggregator Endpoint (Price: $1.00)
  *
- * @param request - The Next.js request object
- * @returns JSON response with agent output and execution details
+ * Intelligent endpoint that discovers, plans, and calls multiple x402 services
+ * within a $0.90 budget (keeping 10% profit). Returns synthesized answer with
+ * detailed breakdown of services used, costs, and responses.
+ *
+ * @param request - The Next.js request object with { prompt: string }
+ * @returns JSON response with final answer, endpoints used, costs, and profit
  */
 export async function POST(request: NextRequest) {
   try {
@@ -57,67 +55,71 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
     }
 
+    console.log("\n🚀 Starting x402 Aggregator Workflow");
+    console.log("📝 User Prompt:", prompt);
+    console.log("💰 Budget: $0.90 USDC (keeping $0.10 profit)\n");
+
+    // Load services from Redis cache
+    const cachedData = await getCachedServices();
+    if (!cachedData || !cachedData.items) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Service cache unavailable",
+          details: "Could not load x402 services from cache. Cache may need to be refreshed.",
+        },
+        { status: 503 },
+      );
+    }
+
+    // Filter services within budget and add numeric IDs
+    const fullServices = cachedData.items.filter(service => {
+      return service.costValue <= BUDGET;
+    });
+
+    // Add numeric IDs to services
+    const servicesWithIds = fullServices.map((service, index) => ({
+      id: index,
+      ...service,
+    }));
+
+    console.log(`📊 Found ${servicesWithIds.length} services within budget\n`);
+
     // Get AgentKit instance
     const agentKit = await getAgentKit();
 
-    // Convert AgentKit actions to iqai-adk tools
-    const tools = await getAdkTools(agentKit);
+    // Create x402 aggregator multi-agent workflow
+    // Services and budget are set in session state via dynamic instructions
+    const runner = await createX402AggregatorRunner(agentKit, servicesWithIds, BUDGET);
 
-    // Get model from environment or use default
-    const model = process.env.LLM_MODEL || "gemini-2.0-flash-exp";
+    console.log(`✅ Initialized runner with ${servicesWithIds.length} services and budget ${BUDGET}`);
 
-    // Create agent using AgentBuilder
-    const { runner } = await AgentBuilder.create("bazaaro")
-      .withModel(model)
-      .withDescription(
-        "AI agent that can interact onchain using the Coinbase Developer Platform AgentKit",
-      )
-      .withInstruction(
-        `
-        You are a helpful agent that can interact onchain using the Coinbase Developer Platform AgentKit. 
-        You are empowered to interact onchain using your tools. If you ever need funds, you can request them 
-        from the faucet if you are on network ID 'base-sepolia'. If there is a 5XX (internal) HTTP error code, 
-        ask the user to try again later. If someone asks you to do something you can't do with your currently 
-        available tools, you must say so, and encourage them to implement it themselves using the CDP SDK + 
-        Agentkit, recommend they go to docs.cdp.coinbase.com for more information. Be concise and helpful with 
-        your responses. Execute the user's request using the available tools.
-      `,
-      )
-      .withTools(...tools)
-      .withAfterToolCallback(async (tool, args, _toolContext, toolResponse) => {
-        console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-        console.log(`✅ Tool Execution Complete: ${tool.name} with args:`, args);
-        console.log(`   Tool Response:`, toolResponse.content.text);
-        console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
-      })
-      .build();
-
-    // Execute the agent with the user's prompt
+    // Execute the planner with only the user's task
     const startTime = Date.now();
+    console.log("📝 User task:", prompt);
     const result = await runner.ask(prompt);
     const executionTime = Date.now() - startTime;
 
-    // Extract execution details
-    const executionDetails = {
-      executionTimeInSeconds: executionTime / 1000,
-      model,
-      toolsAvailable: tools.length,
-    };
+    console.log("\n✅ Workflow Complete");
+    console.log(`⏱️  Execution time: ${(executionTime / 1000).toFixed(2)}s\n`);
+    
+    console.log("📦 Result:", JSON.stringify(result, null, 2));
 
-    // Return success response with both final answer and execution details
+    // Return the result directly
     return NextResponse.json({
       success: true,
-      prompt,
-      response: result,
-      executionDetails,
+      result,
+      executionTimeInSeconds: executionTime / 1000,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("Error in solveTask API:", error);
+    console.error("\n❌ Error in x402 Aggregator:", error);
     return NextResponse.json(
       {
+        success: false,
         error: "Internal server error",
         details: error instanceof Error ? error.message : "Unknown error",
+        timestamp: new Date().toISOString(),
       },
       { status: 500 },
     );

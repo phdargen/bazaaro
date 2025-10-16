@@ -1,4 +1,4 @@
-import { facilitator } from "@coinbase/x402";
+import { NextRequest, NextResponse } from "next/server";
 import { Address } from "viem";
 import { paymentMiddleware, Network, Resource } from "x402-next";
 
@@ -30,10 +30,11 @@ const baseMiddleware = paymentMiddleware(
       },
     },
     "/api/solveTask": {
-      price: "$0.0001",
+      price: "$1.00",
       network: network,
       config: {
-        description: "AI agent task solving service",
+        description:
+          "AI agent x402 service aggregator - discovers and calls multiple x402 endpoints within budget",
       },
     },
     "/api/list": {
@@ -53,6 +54,12 @@ const baseMiddleware = paymentMiddleware(
   },
 );
 
+/**
+ * Next.js middleware for handling x402 payments
+ *
+ * @param request - The incoming request object
+ * @returns Promise that resolves when middleware processing is complete
+ */
 export async function middleware(request: any) {
   // Only run payment middleware for POST requests
   if (request.method !== "POST") {

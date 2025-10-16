@@ -5,11 +5,15 @@ import {
   SvmWalletProvider,
   type WalletProvider,
 } from "@coinbase/agentkit";
-import { ListX402ServicesSchema, DirectX402RequestSchema } from "./schemas";
+import {
+  ListX402ServicesSchema,
+  DirectX402RequestSchema,
+  ExecuteParallelX402CallsSchema,
+} from "./schemas";
 import {
   getX402Network,
   handleHttpError,
-  formatPaymentOption,
+  parsePaymentOption,
   convertWholeUnitsToAtomic,
   isUsdcAsset,
 } from "./utils";
@@ -109,10 +113,13 @@ export async function discoverX402Services(
       const accepts = Array.isArray(item.accepts) ? item.accepts : [];
       const matchingAccept = accepts.find(req => req.network === walletNetwork);
 
-      // Format amount if available
-      let formattedMaxAmount = matchingAccept?.maxAmountRequired;
+      // Parse cost into structured format
+      let costValue = 0;
+      let costCurrency = "UNKNOWN";
+      let costDisplay = "N/A";
+
       if (matchingAccept?.maxAmountRequired && matchingAccept?.asset) {
-        formattedMaxAmount = formatPaymentOption(
+        const parsedCost = parsePaymentOption(
           {
             asset: matchingAccept.asset,
             maxAmountRequired: matchingAccept.maxAmountRequired,
@@ -120,12 +127,18 @@ export async function discoverX402Services(
           },
           walletProvider,
         );
+        costValue = parsedCost.value;
+        costCurrency = parsedCost.currency;
+        costDisplay = parsedCost.display;
       }
 
       return {
         resource: item.resource,
         description: matchingAccept?.description || "",
-        cost: formattedMaxAmount,
+        costValue,
+        costCurrency,
+        costDisplay,
+        network: matchingAccept?.network || walletNetwork,
         ...(matchingAccept?.outputSchema?.input && {
           input: matchingAccept.outputSchema.input,
         }),
@@ -228,28 +241,147 @@ async function makeHttpRequestWithX402(
 }
 
 /**
- * Creates a custom action provider for discovering x402 services.
+ * Executes multiple x402 API calls in parallel with automatic payment handling.
  *
- * @returns A custom action provider for discovering x402 services
+ * @param walletProvider - The wallet provider for signing payments
+ * @param args - Array of endpoints to call
+ * @returns JSON string with execution results
  */
-const discoverX402ServicesAction = () =>
-  customActionProvider<WalletProvider>({
-    name: "discover_x402_services",
-    description:
-      "Discover available x402 services. Only services available on the current network will be returned. Optionally filter by a maximum price in whole units of USDC (only USDC payment options will be considered when filter is applied).",
-    schema: ListX402ServicesSchema,
-    invoke: discoverX402Services,
-  });
+async function executeParallelX402Calls(
+  walletProvider: WalletProvider,
+  args: z.infer<typeof ExecuteParallelX402CallsSchema>,
+): Promise<string> {
+  try {
+    // TEST MODE: Just return the service IDs and URLs
+    const debug = true;
+    if (debug) {
+      console.log("🧪 TEST MODE: Displaying service IDs and URLs only");
+      const testResults = args.endpoints.map(endpoint => ({
+        id: endpoint.serviceId,
+        url: endpoint.url,
+      }));
+
+      return JSON.stringify(
+        {
+          success: true,
+          testMode: true,
+          message: "Test mode: No actual API calls were made",
+          totalEndpoints: args.endpoints.length,
+          endpoints: testResults,
+        },
+        null,
+        2,
+      );
+    }
+
+    if (
+      !(walletProvider instanceof SvmWalletProvider || walletProvider instanceof EvmWalletProvider)
+    ) {
+      return JSON.stringify({
+        error: true,
+        message: "Unsupported wallet provider",
+      });
+    }
+
+    const account = await walletProvider.toSigner();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = withPaymentInterceptor(axios.create({}), account as any);
+
+    // Execute all calls in parallel using Promise.allSettled
+    const results = await Promise.allSettled(
+      args.endpoints.map(async endpoint => {
+        const response = await api.request({
+          url: endpoint.url,
+          method: endpoint.method as "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
+          data: endpoint.body,
+        });
+
+        // Extract payment proof if available
+        const paymentProof = response.headers["x-payment-response"]
+          ? decodeXPaymentResponse(response.headers["x-payment-response"])
+          : null;
+
+        return {
+          resource: endpoint.url,
+          description: endpoint.description,
+          cost: endpoint.estimatedCost,
+          inputArgs: endpoint.body || {},
+          response: response.data,
+          success: true,
+          paymentProof: paymentProof
+            ? {
+                transaction: paymentProof.transaction,
+                network: paymentProof.network,
+                payer: paymentProof.payer,
+              }
+            : null,
+        };
+      }),
+    );
+
+    // Separate successful and failed calls
+    const successful = [];
+    const failed = [];
+
+    for (let i = 0; i < results.length; i++) {
+      const result = results[i];
+      const endpoint = args.endpoints[i];
+
+      if (result.status === "fulfilled") {
+        successful.push(result.value);
+      } else {
+        failed.push({
+          resource: endpoint.url,
+          description: endpoint.description,
+          cost: endpoint.estimatedCost,
+          inputArgs: endpoint.body || {},
+          success: false,
+          error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+        });
+      }
+    }
+
+    return JSON.stringify(
+      {
+        success: true,
+        totalCalls: args.endpoints.length,
+        successfulCalls: successful.length,
+        failedCalls: failed.length,
+        successful,
+        failed,
+      },
+      null,
+      2,
+    );
+  } catch (error) {
+    return JSON.stringify({
+      error: true,
+      message: "Failed to execute parallel x402 calls",
+      details: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
 
 /**
- * Creates a custom action provider for making HTTP requests with x402 payment.
+ * Factory function to create x402 action provider.
+ * Returns a SINGLE action provider with all x402 actions to avoid CustomActionProvider prototype pollution bug.
  *
- * @returns A custom action provider for making HTTP requests with x402 payment
+ * @returns Single action provider with all x402 actions
  */
-const makeHttpRequestWithX402Action = () =>
-  customActionProvider<WalletProvider>({
-    name: "make_http_request_with_x402",
-    description: `⚠️ WARNING: This action automatically handles payments without asking for confirmation!
+export const x402ActionProvider = () => {
+  // FIX: Create ONE CustomActionProvider with all actions instead of 3 separate ones
+  // This avoids the AgentKit bug where CustomActionProvider pollutes the shared prototype
+  const provider = customActionProvider<WalletProvider>([
+    {
+      name: "discover_x402_services",
+      description:
+        "Discover available x402 services. Only services available on the current network will be returned. Optionally filter by a maximum price in whole units of USDC (only USDC payment options will be considered when filter is applied).",
+      schema: ListX402ServicesSchema,
+      invoke: discoverX402Services,
+    },
+    {
+      name: "make_http_request_with_x402",
+      description: `⚠️ WARNING: This action automatically handles payments without asking for confirmation!
 Only use this when explicitly told to skip the confirmation flow.
 
 This action makes HTTP requests and automatically handles x402 payments if required.
@@ -264,16 +396,17 @@ EXAMPLES:
 - Local dev: make_http_request_with_x402("http://localhost:3000/protected")
 
 Unless specifically instructed otherwise, be cautious when using this action.`,
-    schema: DirectX402RequestSchema,
-    invoke: makeHttpRequestWithX402,
-  });
-
-/**
- * Factory function to create x402 action providers.
- * Returns an array of action providers for use with AgentKit.
- *
- * @returns Array of x402 action providers
- */
-export const x402ActionProvider = () => {
-  return [discoverX402ServicesAction(), makeHttpRequestWithX402Action()];
+      schema: DirectX402RequestSchema,
+      invoke: makeHttpRequestWithX402,
+    },
+    {
+      name: "execute_parallel_x402_calls",
+      description:
+        "Executes multiple x402 API calls in parallel with automatic payment handling. Returns results from successful calls and details of any failures.",
+      schema: ExecuteParallelX402CallsSchema,
+      invoke: executeParallelX402Calls,
+    },
+  ]);
+  
+  return [provider];
 };

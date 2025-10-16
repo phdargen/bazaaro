@@ -91,19 +91,28 @@ export function handleHttpError(error: AxiosError, url: string): string {
 }
 
 /**
- * Formats a payment option into a human-readable string.
+ * Parsed cost information with separate value, currency, and display format.
+ */
+export interface ParsedCost {
+  value: number;
+  currency: string;
+  display: string;
+}
+
+/**
+ * Parses payment option into structured cost information.
  *
- * @param option - The payment option to format
+ * @param option - The payment option to parse
  * @param option.asset - The asset address or identifier
  * @param option.maxAmountRequired - The maximum amount required as atomic units
  * @param option.network - The network identifier
  * @param walletProvider - The wallet provider for network context
- * @returns A formatted string like "0.1 USDC on base"
+ * @returns Parsed cost with value, currency, and display format
  */
-export function formatPaymentOption(
+export function parsePaymentOption(
   option: { asset: string; maxAmountRequired: string; network: string },
   walletProvider: WalletProvider,
-): string {
+): ParsedCost {
   const { asset, maxAmountRequired, network } = option;
 
   // Check if this is an EVM network
@@ -117,7 +126,12 @@ export function formatPaymentOption(
 
     if (usdcAddress && asset.toLowerCase() === usdcAddress.toLowerCase()) {
       const formattedAmount = formatUnits(BigInt(maxAmountRequired), 6);
-      return `${formattedAmount} USDC on ${network} network`;
+      const numericValue = parseFloat(formattedAmount);
+      return {
+        value: numericValue,
+        currency: "USDC",
+        display: `${formattedAmount} USDC on ${network} network`,
+      };
     }
   }
 
@@ -127,12 +141,38 @@ export function formatPaymentOption(
 
     if (usdcAddress && asset === usdcAddress) {
       const formattedAmount = formatUnits(BigInt(maxAmountRequired), 6);
-      return `${formattedAmount} USDC on ${network} network`;
+      const numericValue = parseFloat(formattedAmount);
+      return {
+        value: numericValue,
+        currency: "USDC",
+        display: `${formattedAmount} USDC on ${network} network`,
+      };
     }
   }
 
-  // Fallback to original format
-  return `${asset} ${maxAmountRequired} on ${network} network`;
+  // Fallback to original format (unknown token)
+  return {
+    value: parseFloat(maxAmountRequired),
+    currency: "UNKNOWN",
+    display: `${asset} ${maxAmountRequired} on ${network} network`,
+  };
+}
+
+/**
+ * Formats a payment option into a human-readable string.
+ *
+ * @param option - The payment option to format
+ * @param option.asset - The asset address or identifier
+ * @param option.maxAmountRequired - The maximum amount required as atomic units
+ * @param option.network - The network identifier
+ * @param walletProvider - The wallet provider for network context
+ * @returns A formatted string like "0.1 USDC on base"
+ */
+export function formatPaymentOption(
+  option: { asset: string; maxAmountRequired: string; network: string },
+  walletProvider: WalletProvider,
+): string {
+  return parsePaymentOption(option, walletProvider).display;
 }
 
 /**
