@@ -16,7 +16,7 @@ export type AdkTool = BaseTool;
  */
 export async function getAdkTools(agentKit: AgentKit): Promise<BaseTool[]> {
   const { tools, toolHandler } = await getMcpTools(agentKit);
-   
+
   const baseTools = await Promise.all(
     tools.map(async mcpTool => convertMcpToolToBaseTool({ mcpTool, toolHandler: toolHandler })),
   );

@@ -74,7 +74,7 @@ export default function TestPage() {
 
         console.log("fetching with payment for prompt:", prompt);
 
-        const apiResponse = await fetchWithPayment("/api/solveTask", {
+        const apiResponse = await fetchWithPayment("/api/list", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

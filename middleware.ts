@@ -36,6 +36,13 @@ const baseMiddleware = paymentMiddleware(
         description: "AI agent task solving service",
       },
     },
+    "/api/list": {
+      price: "$0.0001",
+      network: network,
+      config: {
+        description: "x402 services discovery service",
+      },
+    },
   },
   // network === "base-sepolia" ? { url: facilitatorUrl } : facilitator,
   { url: facilitatorUrl },
@@ -58,6 +65,6 @@ export async function middleware(request: any) {
 
 // Configure which paths the middleware should run on
 export const config = {
-  matcher: ["/protected/:path*", "/api/generate", "/api/solveTask"],
+  matcher: ["/protected/:path*", "/api/generate", "/api/solveTask", "/api/list"],
   runtime: "nodejs",
 };

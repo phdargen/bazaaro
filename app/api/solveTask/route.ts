@@ -4,8 +4,8 @@ import {
   walletActionProvider,
   CdpEvmWalletProvider,
   pythActionProvider,
-  x402ActionProvider,
 } from "@coinbase/agentkit";
+import { x402ActionProvider } from "@/lib/actions/x402";
 import { AgentBuilder } from "@iqai/adk";
 import { getAdkTools } from "@/lib/iqai-adk";
 
@@ -34,7 +34,7 @@ async function getAgentKit(): Promise<AgentKit> {
   // Initialize AgentKit with action providers
   const agentkit = await AgentKit.from({
     walletProvider,
-    actionProviders: [pythActionProvider(), x402ActionProvider(), walletActionProvider()],
+    actionProviders: [pythActionProvider(), ...x402ActionProvider(), walletActionProvider()],
   });
 
   return agentkit;
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
       `,
       )
       .withTools(...tools)
-      .withAfterToolCallback(async (tool, args, toolContext, toolResponse) => {
+      .withAfterToolCallback(async (tool, args, _toolContext, toolResponse) => {
         console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
         console.log(`✅ Tool Execution Complete: ${tool.name} with args:`, args);
         console.log(`   Tool Response:`, toolResponse.content.text);
