@@ -48,9 +48,7 @@ export async function createX402AggregatorRunner(
   const allTools = await getAdkTools(agentKit);
 
   // Filter tools for executor agent
-  const executorTool = allTools.filter(
-    tool => tool.name === "execute_parallel_x402_calls",
-  );
+  const executorTool = allTools.filter(tool => tool.name === "execute_parallel_x402_calls");
 
   // Agent 1: Planner - Selects relevant services by ID only
   const plannerAgent = new LlmAgent({
