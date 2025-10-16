@@ -251,23 +251,24 @@ async function executeParallelX402Calls(
   walletProvider: WalletProvider,
   args: z.infer<typeof ExecuteParallelX402CallsSchema>,
 ): Promise<string> {
+  console.log("🔵 executeParallelX402Calls called with args:", JSON.stringify(args, null, 2));
+
   try {
-    // TEST MODE: Just return the service IDs and URLs
-    const debug = true;
+    // TEST MODE: Just return the service IDs and URLs with consistent structure
+    const debug = false;
     if (debug) {
       console.log("🧪 TEST MODE: Displaying service IDs and URLs only");
       const testResults = args.endpoints.map(endpoint => ({
         id: endpoint.serviceId,
         url: endpoint.url,
+        response: null,
+        success: true,
       }));
 
       return JSON.stringify(
         {
           success: true,
-          testMode: true,
-          message: "Test mode: No actual API calls were made",
-          totalEndpoints: args.endpoints.length,
-          endpoints: testResults,
+          results: testResults,
         },
         null,
         2,
@@ -290,65 +291,52 @@ async function executeParallelX402Calls(
     // Execute all calls in parallel using Promise.allSettled
     const results = await Promise.allSettled(
       args.endpoints.map(async endpoint => {
+        console.log(`🌐 Making ${endpoint.method} request to ${endpoint.url}`);
+        console.log(`📦 Request body: ${JSON.stringify(endpoint.body)}`);
+
         const response = await api.request({
           url: endpoint.url,
           method: endpoint.method as "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
           data: endpoint.body,
         });
 
-        // Extract payment proof if available
-        const paymentProof = response.headers["x-payment-response"]
-          ? decodeXPaymentResponse(response.headers["x-payment-response"])
-          : null;
-
-        return {
-          resource: endpoint.url,
-          description: endpoint.description,
-          cost: endpoint.estimatedCost,
-          inputArgs: endpoint.body || {},
-          response: response.data,
-          success: true,
-          paymentProof: paymentProof
-            ? {
-                transaction: paymentProof.transaction,
-                network: paymentProof.network,
-                payer: paymentProof.payer,
-              }
-            : null,
-        };
+        console.log(`✅ Response from ${endpoint.url}: status ${response.status}`);
+        return response.data;
       }),
     );
 
-    // Separate successful and failed calls
-    const successful = [];
-    const failed = [];
+    // Build consistent structured response for all endpoints
+    const structuredResults = [];
 
     for (let i = 0; i < results.length; i++) {
       const result = results[i];
       const endpoint = args.endpoints[i];
 
       if (result.status === "fulfilled") {
-        successful.push(result.value);
+        structuredResults.push({
+          id: endpoint.serviceId,
+          url: endpoint.url,
+          response: result.value,
+          success: true,
+        });
       } else {
-        failed.push({
-          resource: endpoint.url,
-          description: endpoint.description,
-          cost: endpoint.estimatedCost,
-          inputArgs: endpoint.body || {},
+        structuredResults.push({
+          id: endpoint.serviceId,
+          url: endpoint.url,
+          response: {
+            error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+          },
           success: false,
-          error: result.reason instanceof Error ? result.reason.message : String(result.reason),
         });
       }
     }
 
+    console.log("🔵 executeParallelX402Calls results:", JSON.stringify(structuredResults, null, 2));
+
     return JSON.stringify(
       {
         success: true,
-        totalCalls: args.endpoints.length,
-        successfulCalls: successful.length,
-        failedCalls: failed.length,
-        successful,
-        failed,
+        results: structuredResults,
       },
       null,
       2,
@@ -407,6 +395,6 @@ Unless specifically instructed otherwise, be cautious when using this action.`,
       invoke: executeParallelX402Calls,
     },
   ]);
-  
+
   return [provider];
 };

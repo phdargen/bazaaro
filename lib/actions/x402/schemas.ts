@@ -91,12 +91,7 @@ export const AggregatedResponseSchema = z.object({
   endpointsUsed: z
     .array(EndpointExecutionDetailSchema)
     .describe("Details of successfully executed endpoints"),
-  failedEndpoints: z
-    .array(EndpointExecutionDetailSchema)
-    .optional()
-    .describe("Details of endpoints that failed"),
   totalCost: z.string().describe("Total cost incurred (e.g., '0.85 USDC')"),
-  profit: z.string().describe("Profit retained (e.g., '0.15 USDC')"),
 });
 
 // Schema for fetching relevant services from cache

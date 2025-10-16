@@ -4,48 +4,30 @@
  * Workflow: Planning → Execution → Aggregation
  */
 
-import { AgentBuilder, CallbackContext, Content, LlmAgent, PlanReActPlanner } from "@iqai/adk";
+import { AgentBuilder, LlmAgent } from "@iqai/adk";
 import { AgentKit } from "@coinbase/agentkit";
 import { getAdkTools } from "../iqai-adk";
-import { z } from "zod";
 import { AggregatedResponseSchema } from "../actions/x402/schemas";
+import { PlannerOutputSchema } from "./schemas/x402-aggregator-schemas";
+import { createPlannerAfterAgentCallback } from "./callbacks/x402-aggregator-callbacks";
 
-const BUDGET = 0.9; // $0.90 budget (keeping 10% profit from $1.00 endpoint price)
+/**
+ * Service object with ID for agent processing
+ */
+interface ServiceWithId {
+  id: number;
+  resource: string;
+  description: string;
+  costValue: number;
+  costCurrency: string;
+  costDisplay: string;
+  input?: Record<string, unknown>;
+  network: string;
+}
 
-// Agent input/output schemas
-const PlannerInputSchema = z.object({
-  task: z.string(),
-  budget: z.number(),
-  services: z.array(
-    z.object({
-      id: z.number(),
-      description: z.string(),
-      costValue: z.number(),
-    }),
-  ),
-});
-
-const PlannerOutputSchema = z.object({
-  selectedServiceIds: z.array(
-    z.object({
-      id: z.number(),
-    }),
-  ),
-  totalEstimatedCost: z.number(),
-});
-
-const ExecutorInputSchema = z.object({
-  endpoints: z.array(
-    z.object({
-      url: z.string(),
-      method: z.string(),
-      body: z.record(z.any()).optional(),
-      queryParams: z.record(z.any()).optional(),
-      description: z.string(),
-      estimatedCost: z.string(),
-    }),
-  ),
-});
+// Calculate budget as 90% of endpoint price (keeping 10% profit)
+const ENDPOINT_PRICE = parseFloat(process.env.SOLVE_TASK_PRICE || "1.00");
+const BUDGET = ENDPOINT_PRICE * 0.9;
 
 /**
  * Creates and configures the x402 aggregator multi-agent workflow
@@ -57,19 +39,18 @@ const ExecutorInputSchema = z.object({
  */
 export async function createX402AggregatorRunner(
   agentKit: AgentKit,
-  servicesWithIds: Array<{ id: number; [key: string]: any }>,
+  servicesWithIds: ServiceWithId[],
   budget: number = BUDGET,
 ) {
   const model = process.env.LLM_MODEL || "gemini-2.0-flash-exp";
 
   // Get all tools converted from AgentKit actions
   const allTools = await getAdkTools(agentKit);
-  console.log(`📦 Total tools available: ${allTools.length}`);
-  console.log(`📝 Tool names: ${allTools.map(t => t.name).join(', ')}`);
 
   // Filter tools for executor agent
-  const executorTool = allTools.filter(tool => tool.name === "CustomActionProvider_execute_parallel_x402_calls");
-  console.log(`🔧 Executor tools filtered: ${executorTool.length}`);
+  const executorTool = allTools.filter(
+    tool => tool.name === "CustomActionProvider_execute_parallel_x402_calls",
+  );
 
   // Agent 1: Planner - Selects relevant services by ID only
   const plannerAgent = new LlmAgent({
@@ -81,19 +62,19 @@ export async function createX402AggregatorRunner(
     outputKey: "planner_output",
     //disallowTransferToParent: true,
     //disallowTransferToPeers: true,
-    generateContentConfig: { 
+    generateContentConfig: {
       //temperature: 0.1,
       responseMimeType: "application/json",
     },
-    instruction: (ctx) => {
+    instruction: _ => {
       console.log(`🔍 Planner instruction - Services available: ${servicesWithIds.length}`);
-      
-      const minimalServices = servicesWithIds.map((s: any) => ({
+
+      const minimalServices = servicesWithIds.map(s => ({
         id: s.id,
         description: s.description,
         costValue: s.costValue,
       }));
-      
+
       return `You are a service selection agent. Your job is to analyze the task and select relevant service IDs.
 
 AVAILABLE SERVICES:
@@ -103,7 +84,7 @@ BUDGET: $${budget} USDC
 
 TASK:
 1. Review the user's task
-2. Select services from the list above that are relevant to accomplishing the task
+2. Select at least 2 services from the list above that are relevant to accomplishing the task
 3. Stay within the budget
 4. Return ONLY the IDs of selected services
 
@@ -124,136 +105,109 @@ IMPORTANT:
 - Only return service IDs that exist in the services list above
 - totalEstimatedCost = sum of costValue for all selected services
 - Select services that best help accomplish the user's task
-- Prioritize relevance over cost, but stay within budget`;
+- Prioritize relevance over cost, but stay within budget
+- Return at least 2 service IDs
+`;
     },
-    afterAgentCallback: async (callbackContext: CallbackContext): Promise<Content | undefined> => {
-      console.log("🔄 Planner afterAgentCallback triggered");
-
-      // Get the agent's output from session history (last model content)
-      const session = (callbackContext as any)._invocationContext?.session;
-      const events = session?.events ?? [];
-      const agentName = (callbackContext as any)._invocationContext?.agent?.name;
-      
-      console.log(`📊 Total events: ${events.length}, Agent: ${agentName}`);
-      
-      // Find events authored by this agent with text content
-      const agentEvents = events.filter((e: any) => 
-        e.author === agentName && 
-        e.content?.parts?.[0]?.text
-      );
-      
-      console.log(`📋 Agent events found: ${agentEvents.length}`);
-      
-      if (agentEvents.length === 0) {
-        console.log(`❌ No events found for agent: ${agentName}`);
-        return undefined;
-      }
-
-      const lastAgentEvent = agentEvents[agentEvents.length - 1];
-      const lastPart = lastAgentEvent.content?.parts?.[0];
-      
-      if (!lastPart?.text) {
-        console.log("❌ No text in last agent event");
-        return undefined;
-      }
-      
-      console.log(`📄 Original output: ${lastPart.text.substring(0, 200)}...`);
-
-      // Extract task from original user input
-      let taskText = "";
-      const userParts = callbackContext.userContent?.parts ?? [];
-      if (userParts.length > 0 && userParts[0].text) {
-        try {
-          const userInput = JSON.parse(userParts[0].text);
-          taskText = userInput.task || "";
-        } catch {
-          taskText = userParts[0].text;
-        }
-      }
-
-      try {
-        const parsed = JSON.parse(lastPart.text);
-        
-        // Enrich selectedServiceIds with full service data
-        if (parsed.selectedServiceIds && Array.isArray(parsed.selectedServiceIds)) {
-          const enrichedServices = parsed.selectedServiceIds.map((selection: { id: number }) => {
-            const fullService = servicesWithIds.find(s => s.id === selection.id);
-            if (!fullService) {
-              console.warn(`⚠️  Service with ID ${selection.id} not found`);
-              return selection;
-            }
-            
-            // Construct body based on service input schema
-            const body: Record<string, any> = {};
-            if (fullService.input?.bodyFields) {
-              for (const [fieldName] of Object.entries(fullService.input.bodyFields)) {
-                body[fieldName] = taskText;
-              }
-            }
-            
-            return {
-              id: fullService.id,
-              resource: fullService.resource,
-              description: fullService.description,
-              costValue: fullService.costValue,
-              costDisplay: fullService.costDisplay,
-              method: fullService.input?.method || "GET",
-              body,
-              queryParams: {},
-            };
-          });
-          
-          console.log(`✅ Enriched ${enrichedServices.length} services`);
-          
-          // Save enriched services to session state for next agent
-          callbackContext.state.set('enriched_services', enrichedServices);
-          console.log(`💾 Saved ${enrichedServices.length} enriched services to state`);
-          
-          // Also prepare endpoints for executor agent
-          const endpoints = enrichedServices.map((service: any) => ({
-            url: service.resource,
-            method: service.method || "GET",
-            body: service.body || {},
-            queryParams: service.queryParams || {},
-            description: service.description,
-            estimatedCost: service.costDisplay,
-            serviceId: service.id,
-          }));
-          callbackContext.state.set('endpoints_to_execute', endpoints);
-          console.log(`💾 Prepared ${endpoints.length} endpoints for execution`);
-        } 
-      } catch (error) {
-        console.error("❌ Failed to enrich planner response:", error);
-      }
-      
-      return undefined;
-    },
+    afterAgentCallback: createPlannerAfterAgentCallback(servicesWithIds),
   });
 
   // Agent 2: Executor - Makes parallel x402 calls
   const executorAgent = new LlmAgent({
     name: "executor_agent",
-    description: "Executes x402 API calls in parallel with automatic payment handling",
+    description:
+      "Intelligently constructs API requests and executes x402 API calls in parallel with automatic payment handling",
     model,
     tools: executorTool,
     disallowTransferToParent: true,
     disallowTransferToPeers: true,
     outputKey: "execution_results",
-    instruction: (ctx) => {
-      const endpoints = ctx.state.endpoints_to_execute || [];
-      console.log(`🔍 Executor instruction - Endpoints to execute: ${endpoints.length}`);
-      console.log(`🔍 Executor instruction - Endpoints: ${JSON.stringify(endpoints, null, 2)}`);
-      return `You are an execution agent. You MUST call the execute_parallel_x402_calls tool with the endpoints below.
+    instruction: ctx => {
+      const selectedServices = ctx.state.selected_services || [];
+      const userTask = ctx.state.user_task || "";
 
-ENDPOINTS TO EXECUTE:
-${JSON.stringify(endpoints, null, 2)}
+      console.log(`🔍 Executor instruction - Services to call: ${selectedServices.length}`);
+      console.log(`🔍 Executor instruction - User task: ${userTask}`);
 
-Your task:
-1. Call the execute_parallel_x402_calls tool with ALL the endpoints listed above
-2. Pass the complete endpoints array to the tool
-3. Return the execution results
+      // Build detailed service info for the agent
+      const serviceDetails = selectedServices
+        .map((service, idx: number) => {
+          const method = service.input?.method || "GET";
+          const bodyFields = service.input?.bodyFields || {};
+          const queryParams = service.input?.queryParams || {};
 
-You MUST use the execute_parallel_x402_calls tool now with these ${endpoints.length} endpoints.`;
+          let fieldsInfo = "";
+          if (Object.keys(bodyFields).length > 0) {
+            fieldsInfo =
+              "Body Fields:\n" +
+              Object.entries(bodyFields)
+                .map(([fieldName, fieldDef]: [string, unknown]) => {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const fieldDefAny = fieldDef as any;
+                  const required = fieldDefAny.required ? " (REQUIRED)" : " (optional)";
+                  const desc = fieldDefAny.description || "No description";
+                  const type = fieldDefAny.type || "any";
+                  return `      - ${fieldName}${required}: ${desc} [type: ${type}]`;
+                })
+                .join("\n");
+          }
+
+          if (Object.keys(queryParams).length > 0) {
+            fieldsInfo +=
+              "\n   Query Parameters:\n" +
+              Object.entries(queryParams)
+                .map(([paramName, paramDesc]) => {
+                  return `      - ${paramName}: ${paramDesc}`;
+                })
+                .join("\n");
+          }
+
+          return `${idx + 1}. Service ID ${service.id}
+   URL: ${service.resource}
+   Method: ${method}
+   Description: ${service.description}
+   Cost: ${service.costDisplay}
+   ${fieldsInfo || "   No input parameters required"}`;
+        })
+        .join("\n\n");
+
+      return `You are an intelligent execution agent. Your task is to construct proper API requests and execute them.
+
+USER'S ORIGINAL TASK:
+"${userTask}"
+
+SERVICES TO CALL:
+${serviceDetails}
+
+YOUR TASK:
+1. For each service above, analyze its input fields and construct appropriate values based on the user's task
+2. Think carefully about what each field needs:
+   - For Twitter handle fields: extract or infer Twitter handles (e.g., "@elonmusk")
+   - For limit/count fields: use reasonable numbers (e.g., 10, 20)
+   - For cursor/pagination fields: use null or undefined (first page)
+   - For query/prompt fields: use the user's task or relevant parts of it
+   - For code fields: write appropriate code to accomplish the task
+   - For date fields: use appropriate date formats
+   - For boolean fields: use true/false based on context
+3. Construct an endpoints array where each endpoint has:
+   {
+     "url": "service.resource",
+     "method": "service.input.method",
+     "body": { properly populated fields },
+     "queryParams": { properly populated params },
+     "description": "service.description",
+     "estimatedCost": "service.costDisplay",
+     "serviceId": service.id
+   }
+4. Call execute_parallel_x402_calls with your constructed endpoints array
+
+CRITICAL RULES:
+- READ each field's description and type carefully
+- THINK about what value makes sense for that specific field
+- For GET requests, body should be empty {} or omitted
+- Required fields MUST have appropriate values
+
+Now analyze the services and construct appropriate API requests.`;
     },
   });
 
@@ -264,8 +218,7 @@ You MUST use the execute_parallel_x402_calls tool now with these ${endpoints.len
     model,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     outputSchema: AggregatedResponseSchema as any,
-    generateContentConfig: { 
-      temperature: 0.5,
+    generateContentConfig: {
       responseMimeType: "application/json",
     },
     includeContents: "default",
@@ -275,7 +228,7 @@ You MUST use the execute_parallel_x402_calls tool now with these ${endpoints.len
 2. Synthesize a comprehensive final answer to the user's original task
 3. Combine information from all successful endpoint responses
 4. Note any failed endpoints and what information may be missing
-5. Calculate total cost and profit (budget was $${BUDGET} USDC, so profit = 0.90 - totalCost)
+5. Calculate total cost 
 
 OUTPUT FORMAT:
 You MUST respond with ONLY valid JSON matching this exact structure:
@@ -289,9 +242,7 @@ You MUST respond with ONLY valid JSON matching this exact structure:
       "response": "response data or summary"
     }
   ],
-  "failedEndpoints": [],
   "totalCost": "0.XX USDC",
-  "profit": "0.XX USDC"
 }
 
 Be thorough and informative in the finalAnswer, citing which services provided which information.`,
@@ -302,13 +253,8 @@ Be thorough and informative in the finalAnswer, citing which services provided w
     .withDescription(
       "Intelligent x402 service aggregator that plans, executes, and synthesizes results from multiple paid API endpoints",
     )
-    .asSequential([plannerAgent, executorAgent])
+    .asSequential([plannerAgent, executorAgent, aggregatorAgent])
     .build();
 
   return runner;
 }
-
-// Export schemas and types for use by workflow callers
-export { PlannerInputSchema, PlannerOutputSchema };
-export type PlannerInput = z.infer<typeof PlannerInputSchema>;
-export type PlannerOutput = z.infer<typeof PlannerOutputSchema>;

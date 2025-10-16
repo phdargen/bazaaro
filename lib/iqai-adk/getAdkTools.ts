@@ -20,6 +20,6 @@ export async function getAdkTools(agentKit: AgentKit): Promise<BaseTool[]> {
   const baseTools = await Promise.all(
     tools.map(async mcpTool => convertMcpToolToBaseTool({ mcpTool, toolHandler: toolHandler })),
   );
-  
+
   return baseTools;
 }

@@ -4,7 +4,9 @@ import { x402ActionProvider } from "@/lib/actions/x402";
 import { createX402AggregatorRunner } from "@/lib/agents/x402-aggregator";
 import { getCachedServices } from "@/lib/redis/x402Cache";
 
-const BUDGET = 0.9; // $0.90 budget (keeping 10% profit from $1.00 endpoint price)
+// Calculate budget as 90% of endpoint price (keeping 10% profit)
+const ENDPOINT_PRICE = parseFloat(process.env.SOLVE_TASK_PRICE || "1.00");
+const BUDGET = ENDPOINT_PRICE * 0.9;
 
 /**
  * Initialize AgentKit instance
@@ -25,6 +27,7 @@ async function getAgentKit(): Promise<AgentKit> {
     address: process.env.ADDRESS as `0x${string}` | undefined,
     rpcUrl: process.env.RPC_URL,
   });
+  console.log("wallet address:", walletProvider.getAddress());
 
   // Initialize AgentKit with action providers
   const agentkit = await AgentKit.from({
@@ -57,7 +60,6 @@ export async function POST(request: NextRequest) {
 
     console.log("\n🚀 Starting x402 Aggregator Workflow");
     console.log("📝 User Prompt:", prompt);
-    console.log("💰 Budget: $0.90 USDC (keeping $0.10 profit)\n");
 
     // Load services from Redis cache
     const cachedData = await getCachedServices();
@@ -92,7 +94,9 @@ export async function POST(request: NextRequest) {
     // Services and budget are set in session state via dynamic instructions
     const runner = await createX402AggregatorRunner(agentKit, servicesWithIds, BUDGET);
 
-    console.log(`✅ Initialized runner with ${servicesWithIds.length} services and budget ${BUDGET}`);
+    console.log(
+      `✅ Initialized runner with ${servicesWithIds.length} services and budget ${BUDGET}`,
+    );
 
     // Execute the planner with only the user's task
     const startTime = Date.now();
@@ -102,7 +106,7 @@ export async function POST(request: NextRequest) {
 
     console.log("\n✅ Workflow Complete");
     console.log(`⏱️  Execution time: ${(executionTime / 1000).toFixed(2)}s\n`);
-    
+
     console.log("📦 Result:", JSON.stringify(result, null, 2));
 
     // Return the result directly

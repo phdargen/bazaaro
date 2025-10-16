@@ -41,6 +41,19 @@ async function refreshCache() {
       throw new Error(`Service discovery failed: ${services.message || "Unknown error"}`);
     }
 
+    // Filter out endpoints with specific keywords in their description
+    const removeAll = ["questflow"];
+    const originalCount = services.items.length;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    services.items = services.items.filter((service: any) => {
+      const description = service.description?.toLowerCase() || "";
+      return !removeAll.some(keyword => description.includes(keyword.toLowerCase()));
+    });
+    const filteredCount = originalCount - services.items.length;
+    console.log(
+      `   Filtered out ${filteredCount} services based on keywords: ${removeAll.join(", ")}`,
+    );
+
     // Store in Redis cache
     await setCachedServices(services);
 
