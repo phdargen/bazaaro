@@ -49,7 +49,7 @@ export async function createX402AggregatorRunner(
 
   // Filter tools for executor agent
   const executorTool = allTools.filter(
-    tool => tool.name === "CustomActionProvider_execute_parallel_x402_calls",
+    tool => tool.name === "execute_parallel_x402_calls",
   );
 
   // Agent 1: Planner - Selects relevant services by ID only
@@ -84,7 +84,7 @@ BUDGET: $${budget} USDC
 
 TASK:
 1. Review the user's task
-2. Select at least 2 services from the list above that are relevant to accomplishing the task
+2. Select at least 1 service from the list above that is relevant to accomplishing the task
 3. Stay within the budget
 4. Return ONLY the IDs of selected services
 
@@ -106,7 +106,7 @@ IMPORTANT:
 - totalEstimatedCost = sum of costValue for all selected services
 - Select services that best help accomplish the user's task
 - Prioritize relevance over cost, but stay within budget
-- Return at least 2 service IDs
+- Return at least 1 service ID
 `;
     },
     afterAgentCallback: createPlannerAfterAgentCallback(servicesWithIds),

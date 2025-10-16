@@ -288,6 +288,7 @@ async function executeParallelX402Calls(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const api = withPaymentInterceptor(axios.create({}), account as any);
 
+    console.log("now calling the x402 APIs");
     // Execute all calls in parallel using Promise.allSettled
     const results = await Promise.allSettled(
       args.endpoints.map(async endpoint => {
