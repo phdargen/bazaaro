@@ -51,20 +51,12 @@ export async function createX402AggregatorRunner(
   // Get all tools converted from AgentKit actions
   const allTools = await getAdkTools(agentKit);
 
-  console.log(`🔧 Total tools available: ${allTools.length}`);
-  console.log(`🔧 Tool names: ${allTools.map(t => t.name).join(", ")}`);
+  // Filter tools for executor agent - match by suffix to handle different naming conventions
+  const executorTool = allTools.filter(tool => tool.name.endsWith("execute_parallel_x402_calls"));
 
-  // Filter tools for executor agent
-  const executorTool = allTools.filter(
-    tool => tool.name === "CustomActionProvider_execute_parallel_x402_calls",
-  );
-
-  console.log(`🔧 Executor tool found: ${executorTool.length > 0 ? "YES" : "NO"}`);
   if (executorTool.length === 0) {
-    console.error("❌ CRITICAL: execute_parallel_x402_calls tool not found!");
-    console.error(
-      "Available tools:",
-      allTools.map(t => t.name),
+    throw new Error(
+      `execute_parallel_x402_calls tool not found! Available tools: ${allTools.map(t => t.name).join(", ")}`,
     );
   }
 
