@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 
 import { CdpEvmWalletProvider } from "@coinbase/agentkit";
 import { discoverX402Services } from "../lib/actions/x402/x402Actions";
+import { discoverX402ServicesPayAI } from "../lib/actions/x402/discoverPayAI";
 import { setCachedServices, x402ResourceDb, type X402Resource } from "../lib/redis/x402Cache";
 dotenv.config();
 
@@ -36,27 +37,23 @@ async function refreshCache() {
     // Discover all x402 services (no filters)
     const discoveryResult = await discoverX402Services(walletProvider, {});
     const services = JSON.parse(discoveryResult);
-    console.log(`Total services: ${services.items.length}`);
+    console.log(`Total services from primary discovery: ${services.items.length}`);
+
+    // Discover additional services from PayAI facilitator
+    console.log("Discovering services from PayAI facilitator...");
+    const payAIResult = await discoverX402ServicesPayAI(walletProvider, "base");
+    console.log(`Total services from PayAI: ${payAIResult.total}`);
+
+    // Merge PayAI services with existing services
+    if (payAIResult.success && payAIResult.items.length > 0) {
+      services.items = [...services.items, ...payAIResult.items];
+      console.log(`Total combined services: ${services.items.length}`);
+    }
 
     // Print resource and description for each service
     for (const service of services.items) {
       console.log(`Resource: ${service.resource}`);
       console.log(`Description: ${service.description}`);
-
-      // try {
-      //   // Fetch the resource URL and log HTTP status code
-      //   const response = await fetch(service.resource, {
-      //     method: 'POST',
-      //   });
-
-      //   // Read the response body first
-      //   const responseBody = await response.text();
-
-      //   console.log(`Response: ${responseBody}`);
-      //   console.log(`HTTP Status: ${response.status} \n`);
-      // } catch (error) {
-      //   console.log(`HTTP Status: Error - ${error instanceof Error ? error.message : String(error)} \n`);
-      // }
     }
 
     if (!services.success) {
@@ -64,7 +61,7 @@ async function refreshCache() {
     }
 
     // Filter out endpoints with specific keywords in their description
-    const removeAll = ["questflow", "staging.toolkit.dev"];
+    const removeAll = ["questflow", "staging.toolkit.dev", "bazaaro"];
     const originalCount = services.items.length;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     services.items = services.items.filter((service: any) => {

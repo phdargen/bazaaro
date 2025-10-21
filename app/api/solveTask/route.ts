@@ -48,8 +48,6 @@ async function getAgentKit(): Promise<AgentKit> {
  * within budget (keeping configurable profit margin). Returns synthesized answer with
  * detailed breakdown of services used, costs, and responses.
  *
- * Price is configurable via NEXT_PUBLIC_SOLVE_TASK_PRICE env var (default: $1.00)
- * Profit margin is configurable via PROFIT_MARGIN env var (default: 20%)
  *
  * @param request - The Next.js request object with { prompt: string }
  * @returns JSON response with final answer, endpoints used, costs, and profit

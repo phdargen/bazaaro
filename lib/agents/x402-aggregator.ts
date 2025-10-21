@@ -75,7 +75,7 @@ export async function createX402AggregatorRunner(
         costValue: s.costValue,
       }));
 
-      return `You are a service selection agent. Your job is to analyze the task and select relevant service IDs.
+      return `Your job is to analyze the user's task/query and select the most relevant service IDs.
 
 AVAILABLE SERVICES:
 ${JSON.stringify(minimalServices, null, 2)}
@@ -84,8 +84,8 @@ BUDGET: $${budget} USDC
 
 TASK:
 1. Review the user's task
-2. Select at least 1 service from the list above that is relevant to accomplishing the task
-3. Stay within the budget
+2. Select at least 1 service (better more) from the list above that is relevant to accomplishing the task
+3. Strictly stay within the budget
 4. Return ONLY the IDs of selected services
 
 OUTPUT FORMAT (JSON only):
@@ -104,9 +104,7 @@ OUTPUT FORMAT (JSON only):
 IMPORTANT:
 - Only return service IDs that exist in the services list above
 - totalEstimatedCost = sum of costValue for all selected services
-- Select services that best help accomplish the user's task
-- Prioritize relevance over cost, but stay within budget
-- Return at least 1 service ID
+- Prioritize relevance over cost
 `;
     },
     afterAgentCallback: createPlannerAfterAgentCallback(servicesWithIds),
