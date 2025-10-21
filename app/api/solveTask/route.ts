@@ -3,6 +3,8 @@ import { AgentKit, CdpEvmWalletProvider } from "@coinbase/agentkit";
 import { x402ActionProvider } from "@/lib/actions/x402";
 import { createX402AggregatorRunner } from "@/lib/agents/x402-aggregator";
 import { getCachedServices } from "@/lib/redis/x402Cache";
+import dotenv from "dotenv";
+dotenv.config();
 
 // Calculate budget as 90% of endpoint price (keeping 10% profit)
 const ENDPOINT_PRICE = parseFloat(process.env.SOLVE_TASK_PRICE || "1.00");
@@ -42,7 +44,7 @@ async function getAgentKit(): Promise<AgentKit> {
  * x402 Service Aggregator Endpoint (Price: $1.00)
  *
  * Intelligent endpoint that discovers, plans, and calls multiple x402 services
- * within a $0.90 budget (keeping 10% profit). Returns synthesized answer with
+ * within budget (keeping 10% profit). Returns synthesized answer with
  * detailed breakdown of services used, costs, and responses.
  *
  * @param request - The Next.js request object with { prompt: string }
@@ -108,6 +110,49 @@ export async function POST(request: NextRequest) {
     console.log(`⏱️  Execution time: ${(executionTime / 1000).toFixed(2)}s\n`);
 
     console.log("📦 Result:", JSON.stringify(result, null, 2));
+
+    // Post-process: Transform service IDs to full resource details
+    const aggregatorResponse = result.find((r: { agent: string }) => r.agent === "aggregator_agent")?.response;
+    
+    if (aggregatorResponse) {
+      try {
+        const parsed = typeof aggregatorResponse === "string" ? JSON.parse(aggregatorResponse) : aggregatorResponse;
+        
+        // Transform selectedServiceIds to endpointsUsed with full details
+        if (parsed.selectedServiceIds && Array.isArray(parsed.selectedServiceIds)) {
+          const endpointsUsed = parsed.selectedServiceIds
+            .map((selection: { id: number }) => {
+              const service = servicesWithIds.find(s => s.id === selection.id);
+              if (!service) return null;
+              
+              return {
+                resource: service.resource,
+                description: service.description,
+                cost: service.costDisplay,
+                costValue: service.costValue,
+                success: true,
+              };
+            })
+            .filter(Boolean);
+          
+          // Calculate total cost
+          const totalCostValue = endpointsUsed.reduce((sum, ep) => sum + (ep.costValue || 0), 0);
+          const totalCost = `${totalCostValue.toFixed(2)} ${servicesWithIds[0]?.costCurrency || "USDC"}`;
+          
+          // Add to parsed response
+          parsed.endpointsUsed = endpointsUsed;
+          parsed.totalCost = totalCost;
+          
+          // Update the result array with enriched response
+          const aggregatorIndex = result.findIndex((r: { agent: string }) => r.agent === "aggregator_agent");
+          if (aggregatorIndex !== -1) {
+            result[aggregatorIndex].response = parsed;
+          }
+        }
+      } catch (error) {
+        console.error("❌ Failed to post-process aggregator response:", error);
+      }
+    }
 
     // Return the result directly
     return NextResponse.json({

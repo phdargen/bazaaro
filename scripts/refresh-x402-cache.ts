@@ -6,7 +6,7 @@ import dotenv from "dotenv";
 
 import { CdpEvmWalletProvider } from "@coinbase/agentkit";
 import { discoverX402Services } from "../lib/actions/x402/x402Actions";
-import { setCachedServices } from "../lib/redis/x402Cache";
+import { setCachedServices, x402ResourceDb, type X402Resource } from "../lib/redis/x402Cache";
 dotenv.config();
 
 /**
@@ -36,13 +36,35 @@ async function refreshCache() {
     // Discover all x402 services (no filters)
     const discoveryResult = await discoverX402Services(walletProvider, {});
     const services = JSON.parse(discoveryResult);
+    console.log(`Total services: ${services.items.length}`);
+
+    // Print resource and description for each service
+    for (const service of services.items) {
+      console.log(`Resource: ${service.resource}`);
+      console.log(`Description: ${service.description}`);
+
+      // try {
+      //   // Fetch the resource URL and log HTTP status code
+      //   const response = await fetch(service.resource, {
+      //     method: 'POST',
+      //   });
+
+      //   // Read the response body first
+      //   const responseBody = await response.text();
+
+      //   console.log(`Response: ${responseBody}`);
+      //   console.log(`HTTP Status: ${response.status} \n`);
+      // } catch (error) {
+      //   console.log(`HTTP Status: Error - ${error instanceof Error ? error.message : String(error)} \n`);
+      // }
+    }
 
     if (!services.success) {
       throw new Error(`Service discovery failed: ${services.message || "Unknown error"}`);
     }
 
     // Filter out endpoints with specific keywords in their description
-    const removeAll = ["questflow"];
+    const removeAll = ["questflow", "staging.toolkit.dev"];
     const originalCount = services.items.length;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     services.items = services.items.filter((service: any) => {
@@ -54,13 +76,112 @@ async function refreshCache() {
       `   Filtered out ${filteredCount} services based on keywords: ${removeAll.join(", ")}`,
     );
 
-    // Store in Redis cache
-    await setCachedServices(services);
+    // Update database with new/updated resources
+    console.log("Updating database with x402 resources...");
+    let newResources = 0;
+    let updatedResources = 0;
 
-    console.log(`✅ Successfully cached ${services.items.length} x402 services`);
-    console.log(`   Network: ${services.walletNetwork}`);
-    console.log(`   Total available: ${services.total}`);
-    console.log(`   Returned: ${services.returned}`);
+    for (const service of services.items) {
+      try {
+        // Check if resource already exists
+        const existingResource = await x402ResourceDb.findByResource(service.resource);
+
+        const resourceData: Omit<X402Resource, "id" | "createdAt" | "updatedAt"> = {
+          resource: service.resource,
+          description: service.description,
+          costValue: service.costValue,
+          costCurrency: service.costCurrency,
+          costDisplay: service.costDisplay,
+          input: service.input,
+          network: service.network,
+        };
+
+        if (existingResource) {
+          // Check if any fields have changed
+          const hasChanges =
+            existingResource.description !== service.description ||
+            existingResource.costValue !== service.costValue ||
+            existingResource.costCurrency !== service.costCurrency ||
+            existingResource.costDisplay !== service.costDisplay ||
+            JSON.stringify(existingResource.input) !== JSON.stringify(service.input);
+
+          if (hasChanges) {
+            console.log(`   Updating existing resource: ${service.resource}`);
+            await x402ResourceDb.updateResource(existingResource.id!, resourceData);
+            updatedResources++;
+          } else {
+            console.log(`   Resource unchanged: ${service.resource}`);
+          }
+        } else {
+          console.log(`   Adding new resource: ${service.resource}`);
+          await x402ResourceDb.upsertResource(resourceData);
+          newResources++;
+        }
+      } catch (error) {
+        console.error(`   Error processing resource ${service.resource}:`, error);
+      }
+    }
+
+    console.log(`✅ Database update complete: ${newResources} new, ${updatedResources} updated`);
+
+    // Get ALL resources from database (not just the ones discovered in this run)
+    const allDbResources = await x402ResourceDb.getAllResources();
+
+    // Deduplicate resources by resource URL, keeping the most recently updated one
+    const uniqueResourcesMap = new Map();
+    for (const resource of allDbResources) {
+      const existing = uniqueResourcesMap.get(resource.resource);
+      // Keep the resource with the most recent updatedAt timestamp
+      if (
+        !existing ||
+        (resource.updatedAt && existing.updatedAt && resource.updatedAt > existing.updatedAt)
+      ) {
+        uniqueResourcesMap.set(resource.resource, resource);
+      }
+    }
+    const uniqueResources = Array.from(uniqueResourcesMap.values());
+    const dbTotal = uniqueResources.length;
+
+    if (uniqueResources.length < allDbResources.length) {
+      console.log(
+        `   Removed ${allDbResources.length - uniqueResources.length} duplicate resources (kept most recent)`,
+      );
+    }
+
+    // Build cache data from all unique database resources
+    const cacheData = {
+      success: true,
+      walletNetwork: services.walletNetwork,
+      total: services.total,
+      returned: uniqueResources.length,
+      items: uniqueResources.map(resource => ({
+        resource: resource.resource,
+        description: resource.description,
+        costValue: resource.costValue,
+        costCurrency: resource.costCurrency,
+        costDisplay: resource.costDisplay,
+        input: resource.input,
+        network: resource.network,
+      })),
+      timestamp: new Date().toISOString(),
+    };
+
+    // Store complete database resources in Redis cache
+    await setCachedServices(cacheData);
+
+    // Save metadata to database
+    const metadata = {
+      totalAvailable: services.total,
+      totalInDatabase: dbTotal,
+      lastUpdated: new Date().toISOString(),
+      walletNetwork: services.walletNetwork,
+    };
+    await x402ResourceDb.saveMetadata(metadata);
+
+    console.log(`✅ Successfully cached ${dbTotal} x402 services (all database resources)`);
+    console.log(`   Discovered in this run: ${services.items.length}`);
+    console.log(`   Total available on network: ${services.total}`);
+    console.log(`   Total in database and cache: ${dbTotal}`);
 
     process.exit(0);
   } catch (error) {

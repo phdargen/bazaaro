@@ -15,6 +15,7 @@ import {
 } from "@coinbase/onchainkit/wallet";
 import { Avatar, Name, Address } from "@coinbase/onchainkit/identity";
 import Link from "next/link";
+import ReactMarkdown from "react-markdown";
 
 export default function TestPage() {
   const { address, isConnected, connector, chainId } = useAccount();
@@ -182,14 +183,44 @@ export default function TestPage() {
         </div>
 
         {/* Response Display */}
-        {response && (
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h2 className="text-xl font-semibold mb-4">Response</h2>
-            <pre className="bg-gray-50 p-4 rounded-lg overflow-x-auto text-sm">
-              {response}
-            </pre>
-          </div>
-        )}
+        {response && (() => {
+          try {
+            const data = JSON.parse(response);
+            const finalAnswer = data.result?.finalAnswer || data.finalAnswer;
+            
+            return (
+              <>
+                {/* Markdown Answer */}
+                {finalAnswer && (
+                  <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+                    <h2 className="text-xl font-semibold mb-4 text-gray-900">Answer</h2>
+                    <div className="prose prose-sm max-w-none prose-headings:text-gray-900 prose-p:text-gray-700 prose-strong:text-gray-900 prose-code:text-gray-800 prose-pre:bg-gray-50">
+                      <ReactMarkdown>{finalAnswer}</ReactMarkdown>
+                    </div>
+                  </div>
+                )}
+                
+                {/* Full JSON Metadata */}
+                <div className="bg-white rounded-lg shadow-md p-6">
+                  <h2 className="text-xl font-semibold mb-4 text-gray-900">Full Response Metadata</h2>
+                  <pre className="bg-gray-50 p-4 rounded-lg overflow-x-auto text-sm text-gray-800">
+                    {JSON.stringify(data, null, 2)}
+                  </pre>
+                </div>
+              </>
+            );
+          } catch (e) {
+            // Fallback if JSON parsing fails
+            return (
+              <div className="bg-white rounded-lg shadow-md p-6">
+                <h2 className="text-xl font-semibold mb-4 text-gray-900">Response</h2>
+                <pre className="bg-gray-50 p-4 rounded-lg overflow-x-auto text-sm text-gray-800">
+                  {response}
+                </pre>
+              </div>
+            );
+          }
+        })()}
 
       </div>
     </div>

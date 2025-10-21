@@ -88,10 +88,10 @@ export const EndpointExecutionDetailSchema = z.object({
 export const AggregatedResponseSchema = z.object({
   success: z.boolean(),
   finalAnswer: z.string().describe("Synthesized answer from all endpoint responses"),
-  endpointsUsed: z
-    .array(EndpointExecutionDetailSchema)
-    .describe("Details of successfully executed endpoints"),
-  totalCost: z.string().describe("Total cost incurred (e.g., '0.85 USDC')"),
+  selectedServiceIds: z
+    .array(z.object({ id: z.number() }))
+    .describe("IDs of services that were selected by the planner"),
+  totalEstimatedCost: z.number().describe("Total estimated cost from the planner"),
 });
 
 // Schema for fetching relevant services from cache

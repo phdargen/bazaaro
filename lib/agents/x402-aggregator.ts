@@ -10,6 +10,8 @@ import { getAdkTools } from "../iqai-adk";
 import { AggregatedResponseSchema } from "../actions/x402/schemas";
 import { PlannerOutputSchema } from "./schemas/x402-aggregator-schemas";
 import { createPlannerAfterAgentCallback } from "./callbacks/x402-aggregator-callbacks";
+import dotenv from "dotenv";
+dotenv.config();
 
 /**
  * Service object with ID for agent processing
@@ -25,9 +27,9 @@ interface ServiceWithId {
   network: string;
 }
 
-// Calculate budget as 90% of endpoint price (keeping 10% profit)
+// Calculate budget as 80% of endpoint price (keeping 20% profit)
 const ENDPOINT_PRICE = parseFloat(process.env.SOLVE_TASK_PRICE || "1.00");
-const BUDGET = ENDPOINT_PRICE * 0.9;
+const BUDGET = ENDPOINT_PRICE * 0.8;
 
 /**
  * Creates and configures the x402 aggregator multi-agent workflow
@@ -48,7 +50,9 @@ export async function createX402AggregatorRunner(
   const allTools = await getAdkTools(agentKit);
 
   // Filter tools for executor agent
-  const executorTool = allTools.filter(tool => tool.name === "execute_parallel_x402_calls");
+  const executorTool = allTools.filter(
+    tool => tool.name === "CustomActionProvider_execute_parallel_x402_calls",
+  );
 
   // Agent 1: Planner - Selects relevant services by ID only
   const plannerAgent = new LlmAgent({
@@ -58,10 +62,7 @@ export async function createX402AggregatorRunner(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     outputSchema: PlannerOutputSchema as any,
     outputKey: "planner_output",
-    //disallowTransferToParent: true,
-    //disallowTransferToPeers: true,
     generateContentConfig: {
-      //temperature: 0.1,
       responseMimeType: "application/json",
     },
     instruction: _ => {
@@ -96,7 +97,7 @@ OUTPUT FORMAT (JSON only):
       "id": 3
     }
   ],
-  "totalEstimatedCost": 0.25
+  "totalEstimatedCost": X.XX 
 }
 
 IMPORTANT:
@@ -117,8 +118,8 @@ IMPORTANT:
       "Intelligently constructs API requests and executes x402 API calls in parallel with automatic payment handling",
     model,
     tools: executorTool,
-    // disallowTransferToParent: true,
-    // disallowTransferToPeers: true,
+    disallowTransferToParent: true,
+    disallowTransferToPeers: true,
     outputKey: "execution_results",
     instruction: ctx => {
       const selectedServices = ctx.state.selected_services || [];
@@ -169,7 +170,7 @@ IMPORTANT:
         })
         .join("\n\n");
 
-      return `You are an intelligent execution agent. Your task is to construct proper API requests and execute them.
+      return `You are an intelligent execution agent. Your task is to construct proper API requests, execute them, and format the results.
 
 USER'S ORIGINAL TASK:
 "${userTask}"
@@ -198,14 +199,35 @@ YOUR TASK:
      "serviceId": service.id
    }
 4. Call execute_parallel_x402_calls with your constructed endpoints array
+5. After receiving the responses, format your final response as a JSON object with service responses organized by ID:
+   {
+     "serviceId_1": {
+       "data": <response data>,
+       "status": "success" or "error"
+     },
+     "serviceId_2": {
+       "data": <response data>,
+       "status": "success" or "error"
+     }
+   }
+
+RESPONSE FORMATTING RULES:
+- For SHORT responses (< 500 characters): Copy the response data EXACTLY as retrieved
+- For LONG responses (>= 500 characters) with extensive metadata: Condense into a comprehensive summary that captures key information
+- Always include the service ID as the key
+- Include status field to indicate success or error
+- If a service call fails, include error message in the data field
 
 CRITICAL RULES:
 - READ each field's description and type carefully
 - THINK about what value makes sense for that specific field
-- For GET requests, body should be empty {} or omitted
+- If options are provided, you MUST strictly follow the options provided
 - Required fields MUST have appropriate values
-
-Now analyze the services and construct appropriate API requests.`;
+- This is an automated script, never ask clarifying questions but execute the task to the best of your ability
+- When you constructed the API requests, call the execute_parallel_x402_calls tool with the endpoints array
+- DO NOT ask for permission or clarification, just execute the task to the best of your ability
+- After execution, format the results as specified above before returning them
+`;
     },
   });
 
@@ -214,42 +236,49 @@ Now analyze the services and construct appropriate API requests.`;
     name: "aggregator_agent",
     description: "Synthesizes final answer from all endpoint responses with cost breakdown",
     model,
+    disallowTransferToParent: true,
+    disallowTransferToPeers: true,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     outputSchema: AggregatedResponseSchema as any,
     generateContentConfig: {
       responseMimeType: "application/json",
     },
     includeContents: "default",
-    instruction: `You are a response aggregation agent. Your task is to:
+    instruction: ctx => {
+      const userTask = ctx.state.user_task || "";
+      const executionResults = ctx.state.execution_results || "";
+      const plannerOutput = ctx.state.planner_output || {};
 
-1. Review all execution results (successful and failed)
-2. Synthesize a comprehensive final answer to the user's original task
-3. Combine information from all successful endpoint responses
-4. Note any failed endpoints and what information may be missing
-5. Calculate total cost 
+      return `You are a response aggregation agent. Your task is to:
+
+1. Review all execution results 
+2. Strictly based on the execution results, synthesize a concise final answer to the user's original task "${userTask}", nicely formatted in markdown.
+3. Combine information from all successful endpoint responses below:
+
+EXECUTION RESULTS:
+${executionResults}
+
+PLANNER OUTPUT:
+${JSON.stringify(plannerOutput, null, 2)}
 
 OUTPUT FORMAT:
 You MUST respond with ONLY valid JSON matching this exact structure:
 {
   "success": true,
-  "finalAnswer": "comprehensive answer combining all endpoint data",
-  "endpointsUsed": [
-    {
-      "resource": "endpoint_url",
-      "costDisplay": "0.05 USDC",
-      "response": "response data or summary"
-    }
-  ],
-  "totalCost": "0.XX USDC",
+  "finalAnswer": "concise answer combining all endpoint data, nicely formatted in markdown",
+  "selectedServiceIds": ${JSON.stringify(plannerOutput.selectedServiceIds || [])},
+  "totalEstimatedCost": ${plannerOutput.totalEstimatedCost || 0}
 }
 
-Be thorough and informative in the finalAnswer, citing which services provided which information.`,
+IMPORTANT:
+- Copy selectedServiceIds and totalEstimatedCost EXACTLY from the planner output above
+`;
+    },
   });
-
   // Build sequential workflow: Planner → Executor → Aggregator
   const { runner } = await AgentBuilder.create("x402_aggregator")
     .withDescription(
-      "Intelligent x402 service aggregator that plans, executes, and synthesizes results from multiple paid API endpoints",
+      "Intelligent x402 service aggregator that plans executes, and synthesizes results from multiple paid API endpoints",
     )
     .asSequential([plannerAgent, executorAgent, aggregatorAgent])
     .build();

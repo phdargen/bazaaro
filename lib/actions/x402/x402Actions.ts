@@ -65,6 +65,7 @@ export async function discoverX402Services(
           req.description.trim() !== "Access to protected content",
       );
 
+      //return true;
       return hasMatchingNetwork && hasDescription;
     });
 
@@ -185,6 +186,7 @@ async function makeHttpRequestWithX402(
   walletProvider: WalletProvider,
   args: z.infer<typeof DirectX402RequestSchema>,
 ): Promise<string> {
+  console.log("🔵 makeHttpRequestWithX402 called with args:", JSON.stringify(args, null, 2));
   try {
     if (
       !(walletProvider instanceof SvmWalletProvider || walletProvider instanceof EvmWalletProvider)
@@ -332,7 +334,7 @@ async function executeParallelX402Calls(
       }
     }
 
-    console.log("🔵 executeParallelX402Calls results:", JSON.stringify(structuredResults, null, 2));
+    //console.log("🔵 executeParallelX402Calls results:", JSON.stringify(structuredResults, null, 2));
 
     return JSON.stringify(
       {
