@@ -1,39 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CdpEvmWalletProvider } from "@coinbase/agentkit";
-import { discoverX402Services } from "@/lib/actions/x402/x402Actions";
-import { ListX402ServicesSchema } from "@/lib/actions/x402/schemas";
+import { getCachedServices } from "@/lib/redis/x402Cache";
 
 /**
- * Initialize WalletProvider for x402 discovery
- *
- * @returns {Promise<CdpEvmWalletProvider>} The WalletProvider instance
- */
-async function getWalletProvider(): Promise<CdpEvmWalletProvider> {
-  if (!process.env.CDP_API_KEY_ID || !process.env.CDP_API_KEY_SECRET) {
-    throw new Error("CDP_API_KEY_ID and CDP_API_KEY_SECRET are required in environment variables");
-  }
-
-  // Initialize WalletProvider
-  const walletProvider = await CdpEvmWalletProvider.configureWithWallet({
-    apiKeyId: process.env.CDP_API_KEY_ID,
-    apiKeySecret: process.env.CDP_API_KEY_SECRET,
-    walletSecret: process.env.CDP_WALLET_SECRET,
-    networkId: process.env.NETWORK_ID || "base-sepolia",
-    address: process.env.ADDRESS as `0x${string}` | undefined,
-    rpcUrl: process.env.RPC_URL,
-  });
-
-  console.log("Wallet address for x402 discovery:", walletProvider.getAddress());
-
-  return walletProvider;
-}
-
-/**
- * API endpoint that returns direct x402-discovery results.
+ * API endpoint that returns cached x402 services from Redis.
  * Lists available x402 services with optional filtering by maximum USDC price.
  *
  * @param request - The Next.js request object
- * @returns JSON response with x402 services discovery results
+ * @returns JSON response with cached x402 services
  */
 export async function GET(request: NextRequest) {
   try {
@@ -41,9 +14,21 @@ export async function GET(request: NextRequest) {
     const url = new URL(request.url);
     const maxUsdcPriceParam = url.searchParams.get("maxUsdcPrice");
 
-    // Parse and validate the maxUsdcPrice parameter
-    let parsedParams: { maxUsdcPrice?: number } = {};
+    // Load services from Redis cache
+    const cachedData = await getCachedServices();
+    if (!cachedData || !cachedData.items) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Service cache unavailable",
+          details: "Could not load x402 services from cache. Cache may need to be refreshed.",
+        },
+        { status: 503 },
+      );
+    }
 
+    // Filter by maxUsdcPrice if provided
+    let filteredItems = cachedData.items;
     if (maxUsdcPriceParam) {
       const maxUsdcPrice = parseFloat(maxUsdcPriceParam);
       if (isNaN(maxUsdcPrice) || maxUsdcPrice <= 0) {
@@ -52,35 +37,16 @@ export async function GET(request: NextRequest) {
           { status: 400 },
         );
       }
-      parsedParams.maxUsdcPrice = maxUsdcPrice;
+      filteredItems = cachedData.items.filter(service => service.costValue <= maxUsdcPrice);
     }
 
-    // Validate parameters using the existing schema
-    const validationResult = ListX402ServicesSchema.safeParse(parsedParams);
-    if (!validationResult.success) {
-      return NextResponse.json(
-        {
-          error: "Invalid parameters",
-          details: validationResult.error.issues,
-        },
-        { status: 400 },
-      );
-    }
-
-    // Get wallet provider
-    const walletProvider = await getWalletProvider();
-
-    // Discover x402 services using the existing function
-    const discoveryResult = await discoverX402Services(walletProvider, validationResult.data);
-
-    // Parse the JSON result to return as a proper response object
-    const result = JSON.parse(discoveryResult);
-
-    // Return the discovery results
+    // Return the cached services
     return NextResponse.json({
       success: true,
       timestamp: new Date().toISOString(),
-      ...result,
+      items: filteredItems,
+      totalCount: filteredItems.length,
+      cacheTimestamp: cachedData.timestamp,
     });
   } catch (error) {
     console.error("Error in list API:", error);
@@ -95,11 +61,11 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * API endpoint that returns direct x402-discovery results via POST.
+ * API endpoint that returns cached x402 services from Redis via POST.
  * Alternative to GET for clients that need to send complex filtering parameters.
  *
  * @param request - The Next.js request object
- * @returns JSON response with x402 services discovery results
+ * @returns JSON response with cached x402 services
  */
 export async function POST(request: NextRequest) {
   try {
@@ -107,32 +73,38 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { maxUsdcPrice } = body;
 
-    // Validate parameters using the existing schema
-    const validationResult = ListX402ServicesSchema.safeParse({ maxUsdcPrice });
-    if (!validationResult.success) {
+    // Load services from Redis cache
+    const cachedData = await getCachedServices();
+    if (!cachedData || !cachedData.items) {
       return NextResponse.json(
         {
-          error: "Invalid parameters",
-          details: validationResult.error.issues,
+          success: false,
+          error: "Service cache unavailable",
+          details: "Could not load x402 services from cache. Cache may need to be refreshed.",
         },
-        { status: 400 },
+        { status: 503 },
       );
     }
 
-    // Get wallet provider
-    const walletProvider = await getWalletProvider();
+    // Filter by maxUsdcPrice if provided
+    let filteredItems = cachedData.items;
+    if (maxUsdcPrice !== undefined) {
+      if (typeof maxUsdcPrice !== "number" || maxUsdcPrice <= 0) {
+        return NextResponse.json(
+          { error: "maxUsdcPrice must be a positive number" },
+          { status: 400 },
+        );
+      }
+      filteredItems = cachedData.items.filter(service => service.costValue <= maxUsdcPrice);
+    }
 
-    // Discover x402 services using the existing function
-    const discoveryResult = await discoverX402Services(walletProvider, validationResult.data);
-
-    // Parse the JSON result to return as a proper response object
-    const result = JSON.parse(discoveryResult);
-
-    // Return the discovery results
+    // Return the cached services
     return NextResponse.json({
       success: true,
       timestamp: new Date().toISOString(),
-      ...result,
+      items: filteredItems,
+      totalCount: filteredItems.length,
+      cacheTimestamp: cachedData.timestamp,
     });
   } catch (error) {
     console.error("Error in list API:", error);

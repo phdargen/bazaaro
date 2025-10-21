@@ -272,20 +272,58 @@ You MUST respond with ONLY valid JSON matching this exact structure:
 }
 
 RESPONSE FORMATTING GUIDELINES for finalAnswer:
-- Use clear, natural language - write as if speaking directly to the user
-- Start with a direct answer to their question/task
-- Organize information with clear sections using markdown headers (##)
-- Use bullet points sparingly - only for lists of items
-- Write in short paragraphs (2-3 sentences max)
-- Highlight key insights or important data points
-- Remove redundant or low-value information
-- Use plain English - avoid jargon unless necessary
-- If multiple sources say similar things, consolidate into one clear statement
-- End with a brief takeaway
+
+STRUCTURE REQUIREMENTS:
+1. Lead with 1-2 sentence direct answer to the user's question
+2. Add a blank line after the intro
+3. Organize into topic sections with ## Headers
+4. Each section should have:
+   - A clear ## Markdown header (e.g., "## Key Market Trends")
+   - Blank line after header
+   - 2-4 short paragraphs (2-3 sentences each)
+   - Blank line between paragraphs
+   - Blank line before next section header
+
+FORMATTING RULES:
+- ALWAYS use ## for section headers (not plain text, not #, not ###)
+- ALWAYS add blank lines between sections
+- ALWAYS add blank lines between paragraphs
+- Use **bold** for key numbers or names (sparingly)
+- Only use bullet points for actual lists (3+ related items)
+- Keep paragraphs short - max 3 sentences
+
+CONTENT RULES:
+- Start with the most important/relevant information first
+- Consolidate similar information - don't repeat
+- Remove low-value details and metadata
+- Use plain conversational language
+- End with a brief takeaway sentence
+
+EXAMPLE STRUCTURE:
+[1-2 sentence direct answer]
+
+## [First Topic]
+
+[Short paragraph about this topic]
+
+[Another short paragraph if needed]
+
+## [Second Topic]
+
+[Short paragraph]
+
+## [Third Topic if needed]
+
+[Short paragraph]
+
+## [Takeaway]
+
+[Brief takeaway sentence]
 
 IMPORTANT:
 - Copy selectedServiceIds and totalEstimatedCost EXACTLY from the planner output above
 - Focus on answering the user's specific question, not showing all available data
+- Proper spacing and headers are CRITICAL for readability
 `;
     },
   });

@@ -64,7 +64,7 @@ export const ExecutionPlanSchema = z.object({
       z.object({
         url: z.string(),
         method: z.string().default("POST"),
-        body: z.record(z.any()).optional(),
+        body: z.record(z.any()).nullish(),
         description: z.string(),
         estimatedCost: z.string(),
       }),
@@ -123,7 +123,7 @@ export const ExecuteParallelX402CallsSchema = z.object({
       z.object({
         url: z.string(),
         method: z.string().default("POST"),
-        body: z.record(z.any()).optional(),
+        body: z.record(z.any()).nullish(),
         description: z.string(),
         estimatedCost: z.string(),
         serviceId: z.number().optional().describe("Service ID for testing purposes"),

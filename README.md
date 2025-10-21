@@ -39,6 +39,11 @@ REDIS_TOKEN=your-redis-token
 
 # LLM Configuration
 LLM_MODEL=gemini-2.0-flash-exp          # Optional: default model for agents
+
+# Pricing Configuration
+NEXT_PUBLIC_SOLVE_TASK_PRICE=1.00       # Price for /api/solveTask endpoint
+NEXT_PUBLIC_LIST_PRICE=0.0001           # Price for /api/list endpoint
+PROFIT_MARGIN=0.20                      # Profit margin for solveTask (default 20%)
 ```
 
 ## Setup
@@ -62,7 +67,7 @@ npm run dev
 
 The app includes protected routes that require payment to access:
 
-### 1. `/api/solveTask` - AI x402 Service Aggregator ($1.00)
+### 1. `/api/solveTask` - AI x402 Service Aggregator (default: $1.00)
 
 **The main feature**: An intelligent multi-agent system that aggregates multiple x402 services to solve user tasks.
 
@@ -102,7 +107,7 @@ curl -X POST http://localhost:3000/api/solveTask \
 }
 ```
 
-### 2. `/api/list` - x402 Service Discovery ($0.0001)
+### 2. `/api/list` - x402 Service Discovery (default: $0.0001)
 
 Lists available x402 services with optional price filtering.
 
@@ -174,19 +179,21 @@ The x402 middleware protects the API endpoints by requiring payment before acces
 import { paymentMiddleware, Network, Resource } from "x402-next";
 
 const payTo = process.env.RESOURCE_WALLET_ADDRESS as Address;
+const solveTaskPrice = process.env.NEXT_PUBLIC_SOLVE_TASK_PRICE || "1.00";
+const listPrice = process.env.NEXT_PUBLIC_LIST_PRICE || "0.0001";
 
 export const middleware = paymentMiddleware(
   payTo,
   {
     "/api/solveTask": {
-      price: "$1.00",
+      price: `$${solveTaskPrice}`,
       network: "base",
       config: {
         description: "AI agent x402 service aggregator",
       },
     },
     "/api/list": {
-      price: "$0.0001",
+      price: `$${listPrice}`,
       network: "base",
       config: {
         description: "x402 services discovery service",
@@ -238,25 +245,28 @@ export const config = {
 To add more protected routes, update the middleware configuration:
 
 ```typescript
+const solveTaskPrice = process.env.NEXT_PUBLIC_SOLVE_TASK_PRICE || "1.00";
+const listPrice = process.env.NEXT_PUBLIC_LIST_PRICE || "0.0001";
+
 export const middleware = paymentMiddleware(
   payTo,
   {
     "/api/solveTask": {
-      price: "$1.00",
+      price: `$${solveTaskPrice}`,
       network: "base",
       config: {
         description: "AI agent x402 service aggregator",
       },
     },
     "/api/list": {
-      price: "$0.0001",
+      price: `$${listPrice}`,
       network: "base",
       config: {
         description: "x402 services discovery service",
       },
     },
     "/api/premium": {
-      price: "$0.01",
+      price: "$0.01", // Or use an env var: process.env.NEXT_PUBLIC_PREMIUM_PRICE
       network: "base",
       config: {
         description: "Premium API access",
