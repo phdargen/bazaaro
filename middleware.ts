@@ -21,15 +21,151 @@ const baseMiddleware = paymentMiddleware(
       price: `$${solveTaskPrice}`,
       network: network,
       config: {
+        discoverable: true,
         description:
-          "AI agent x402 service aggregator - discovers and calls multiple x402 endpoints within budget",
+          "Bazaaro is an AI-powered x402 service aggregator that smartly routes queries through appropriate x402 services and aggregates the results.",
+        inputSchema: {
+          bodyType: "json",
+          bodyFields: {
+            prompt: {
+              type: "string",
+              description: "The task or question you want the AI aggregator to solve using available x402 services",
+              required: true,
+            },
+          },
+        },
+        outputSchema: {
+          type: "object",
+          properties: {
+            success: {
+              type: "boolean",
+              description: "Whether the task was successfully completed",
+            },
+            user_query: {
+              type: "string",
+              description: "The original user prompt",
+            },
+            response: {
+              type: "string",
+              description: "The final synthesized answer from the aggregator",
+            },
+            servicesUsed: {
+              type: "number",
+              description: "Number of x402 services called",
+            },
+            totalCost: {
+              type: "string",
+              description: "Total cost of all services used (e.g., '0.50 USDC')",
+            },
+            services: {
+              type: "array",
+              description: "Detailed breakdown of each x402 service endpoint used",
+              items: {
+                type: "object",
+                properties: {
+                  resource: {
+                    type: "string",
+                    description: "The x402 resource URL",
+                  },
+                  description: {
+                    type: "string",
+                    description: "Service description",
+                  },
+                  cost: {
+                    type: "string",
+                    description: "Cost of this service",
+                  },
+                  costValue: {
+                    type: "number",
+                    description: "Numeric cost value",
+                  },
+                  success: {
+                    type: "boolean",
+                    description: "Whether this service call succeeded",
+                  },
+                },
+              },
+            },
+            executionTimeInSeconds: {
+              type: "number",
+              description: "Total execution time in seconds",
+            },
+            timestamp: {
+              type: "string",
+              description: "ISO timestamp of the response",
+            },
+          },
+          required: ["success", "user_query", "response", "servicesUsed", "totalCost", "services"],
+        },
       },
     },
     "/api/list": {
       price: `$${listPrice}`,
       network: network,
       config: {
-        description: "x402 services discovery service",
+        discoverable: true,
+        description: "Lists x402 services supported by Bazaaro with optional price filtering",
+        inputSchema: {
+          bodyType: "json",
+          bodyFields: {
+            maxUsdcPrice: {
+              type: "number",
+              description: "Optional maximum price filter in USDC (e.g., 1.0 to only show services under $1.00)",
+              required: false,
+            },
+          },
+        },
+        outputSchema: {
+          type: "object",
+          properties: {
+            success: {
+              type: "boolean",
+              description: "Whether the request was successful",
+            },
+            timestamp: {
+              type: "string",
+              description: "ISO timestamp of the response",
+            },
+            items: {
+              type: "array",
+              description: "List of available x402 services",
+              items: {
+                type: "object",
+                properties: {
+                  resource: {
+                    type: "string",
+                    description: "The x402 resource URL",
+                  },
+                  description: {
+                    type: "string",
+                    description: "Service description",
+                  },
+                  costDisplay: {
+                    type: "string",
+                    description: "Human-readable cost (e.g., '$0.10')",
+                  },
+                  costValue: {
+                    type: "number",
+                    description: "Numeric cost value in USDC",
+                  },
+                  costCurrency: {
+                    type: "string",
+                    description: "Currency (typically 'USDC')",
+                  },
+                },
+              },
+            },
+            totalCount: {
+              type: "number",
+              description: "Total number of services returned",
+            },
+            cacheTimestamp: {
+              type: "string",
+              description: "When the service cache was last updated",
+            },
+          },
+          required: ["success", "timestamp", "items", "totalCount"],
+        },
       },
     },
   },
