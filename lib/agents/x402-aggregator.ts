@@ -50,7 +50,7 @@ export async function createX402AggregatorRunner(
 
   // Get all tools converted from AgentKit actions
   const allTools = await getAdkTools(agentKit);
-  
+
   console.log(`🔧 Total tools available: ${allTools.length}`);
   console.log(`🔧 Tool names: ${allTools.map(t => t.name).join(", ")}`);
 
@@ -58,11 +58,14 @@ export async function createX402AggregatorRunner(
   const executorTool = allTools.filter(
     tool => tool.name === "CustomActionProvider_execute_parallel_x402_calls",
   );
-  
+
   console.log(`🔧 Executor tool found: ${executorTool.length > 0 ? "YES" : "NO"}`);
   if (executorTool.length === 0) {
     console.error("❌ CRITICAL: execute_parallel_x402_calls tool not found!");
-    console.error("Available tools:", allTools.map(t => t.name));
+    console.error(
+      "Available tools:",
+      allTools.map(t => t.name),
+    );
   }
 
   // Agent 1: Planner - Selects relevant services by ID only
