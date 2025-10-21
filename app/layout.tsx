@@ -28,14 +28,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <head>
-        {/* ONLY Bazaaro favicon */}
-        <link rel="icon" href="/bazaaro.png" type="image/png" />
-        <link rel="apple-touch-icon" href="/bazaaro.png" />
-
-        {/* Web App Manifest */}
-        <link rel="manifest" href="/site.webmanifest" />
-      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

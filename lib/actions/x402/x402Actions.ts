@@ -384,7 +384,7 @@ It combines request and payment into one step, which means:
 
 EXAMPLES:
 - Production: make_http_request_with_x402("https://api.example.com/data")
-- Local dev: make_http_request_with_x402("http://localhost:3000/protected")
+- Local dev: make_http_request_with_x402("http://localhost:3000/api/list")
 
 Unless specifically instructed otherwise, be cautious when using this action.`,
       schema: DirectX402RequestSchema,

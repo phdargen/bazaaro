@@ -7,7 +7,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 // Calculate budget based on profit margin (default 20%)
-const ENDPOINT_PRICE = parseFloat(process.env.SOLVE_TASK_PRICE || "1.00");
+const ENDPOINT_PRICE = parseFloat(process.env.NEXT_PUBLIC_SOLVE_TASK_PRICE || "1.00");
 const PROFIT_MARGIN = parseFloat(process.env.PROFIT_MARGIN || "0.20");
 const BUDGET = ENDPOINT_PRICE * (1 - PROFIT_MARGIN);
 
@@ -162,10 +162,28 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Return the result directly
+    // Extract data for formatted response
+    const aggregatorDataRaw = result.find(
+      (r: { agent: string }) => r.agent === "aggregator_agent",
+    )?.response;
+
+    const aggregatorData =
+      typeof aggregatorDataRaw === "string" ? JSON.parse(aggregatorDataRaw) : aggregatorDataRaw;
+
+    const finalAnswer = aggregatorData?.finalAnswer || "";
+    const endpointsUsed = aggregatorData?.endpointsUsed || [];
+    const totalCost = aggregatorData?.totalCost || aggregatorData?.totalEstimatedCost || 0;
+    const servicesUsed = endpointsUsed.length;
+
+    // Return the reformatted response
     return NextResponse.json({
       success: true,
-      result,
+      user_query: prompt,
+      response: finalAnswer,
+      servicesUsed,
+      totalCost,
+      services: endpointsUsed,
+      metadata: result,
       executionTimeInSeconds: executionTime / 1000,
       timestamp: new Date().toISOString(),
     });

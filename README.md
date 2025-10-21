@@ -60,7 +60,7 @@ npm run dev
 
 ## API Endpoints
 
-The app includes several protected routes that require payment to access:
+The app includes protected routes that require payment to access:
 
 ### 1. `/api/solveTask` - AI x402 Service Aggregator ($1.00)
 
@@ -111,14 +111,6 @@ Lists available x402 services with optional price filtering.
 curl "http://localhost:3000/api/list?maxUsdcPrice=0.1" \
   -H "X-PAYMENT: <payment-proof>"
 ```
-
-### 3. `/api/generate` - AI Generation Service ($0.0001)
-
-Simple AI generation endpoint.
-
-### 4. `/protected` - Protected Page ($0.001)
-
-Example protected page route requiring payment to access.
 
 ## x402 Service Cache Management
 
@@ -175,33 +167,38 @@ Final Response
 
 ## Middleware Configuration
 
-### Protected Page Route
-The `/protected` route requires a payment of $0.001 to access. The route is protected using the x402-next middleware:
+The x402 middleware protects the API endpoints by requiring payment before access:
 
 ```typescript
 // middleware.ts
 import { paymentMiddleware, Network, Resource } from "x402-next";
-import { facilitator } from "@coinbase/x402";
 
 const payTo = process.env.RESOURCE_WALLET_ADDRESS as Address;
 
 export const middleware = paymentMiddleware(
   payTo,
   {
-    "/protected": {
-      price: "$0.001",
+    "/api/solveTask": {
+      price: "$1.00",
       network: "base",
       config: {
-        description: "Access to protected content",
+        description: "AI agent x402 service aggregator",
+      },
+    },
+    "/api/list": {
+      price: "$0.0001",
+      network: "base",
+      config: {
+        description: "x402 services discovery service",
       },
     },
   },
-  facilitator
+  { url: facilitatorUrl }
 );
 
 // Configure which paths the middleware should run on
 export const config = {
-  matcher: ["/protected/:path*"],
+  matcher: ["/api/solveTask", "/api/list"],
   runtime: "nodejs",
 };
 ```
@@ -215,9 +212,9 @@ export const config = {
   "paymentRequirements": {
     "scheme": "exact",
     "network": "base",
-    "maxAmountRequired": "1000",
-    "resource": "http://localhost:3000/protected",
-    "description": "Access to protected content",
+    "maxAmountRequired": "1000000",
+    "resource": "http://localhost:3000/api/solveTask",
+    "description": "AI agent x402 service aggregator",
     "mimeType": "",
     "payTo": "0xYourAddress",
     "maxTimeoutSeconds": 60,
@@ -244,11 +241,18 @@ To add more protected routes, update the middleware configuration:
 export const middleware = paymentMiddleware(
   payTo,
   {
-    "/protected": {
-      price: "$0.001",
+    "/api/solveTask": {
+      price: "$1.00",
       network: "base",
       config: {
-        description: "Access to protected content",
+        description: "AI agent x402 service aggregator",
+      },
+    },
+    "/api/list": {
+      price: "$0.0001",
+      network: "base",
+      config: {
+        description: "x402 services discovery service",
       },
     },
     "/api/premium": {
@@ -262,7 +266,7 @@ export const middleware = paymentMiddleware(
 );
 
 export const config = {
-  matcher: ["/protected/:path*", "/api/premium/:path*"],
+  matcher: ["/api/solveTask", "/api/list", "/api/premium"],
   runtime: "nodejs",
 };
 ```

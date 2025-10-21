@@ -28,7 +28,7 @@ interface ServiceWithId {
 }
 
 // Calculate budget based on profit margin (default 20%)
-const ENDPOINT_PRICE = parseFloat(process.env.SOLVE_TASK_PRICE || "1.00");
+const ENDPOINT_PRICE = parseFloat(process.env.NEXT_PUBLIC_SOLVE_TASK_PRICE || "1.00");
 const PROFIT_MARGIN = parseFloat(process.env.PROFIT_MARGIN || "0.20");
 const BUDGET = ENDPOINT_PRICE * (1 - PROFIT_MARGIN);
 
@@ -253,7 +253,7 @@ CRITICAL RULES:
       return `You are a response aggregation agent. Your task is to:
 
 1. Review all execution results 
-2. Strictly based on the execution results, synthesize a concise final answer to the user's original task "${userTask}", nicely formatted in markdown.
+2. Strictly based on the execution results, synthesize a final answer to the user's original task "${userTask}"
 3. Combine information from all successful endpoint responses below:
 
 EXECUTION RESULTS:
@@ -266,13 +266,26 @@ OUTPUT FORMAT:
 You MUST respond with ONLY valid JSON matching this exact structure:
 {
   "success": true,
-  "finalAnswer": "concise answer combining all endpoint data, nicely formatted in markdown",
+  "finalAnswer": "your synthesized answer here",
   "selectedServiceIds": ${JSON.stringify(plannerOutput.selectedServiceIds || [])},
   "totalEstimatedCost": ${plannerOutput.totalEstimatedCost || 0}
 }
 
+RESPONSE FORMATTING GUIDELINES for finalAnswer:
+- Use clear, natural language - write as if speaking directly to the user
+- Start with a direct answer to their question/task
+- Organize information with clear sections using markdown headers (##)
+- Use bullet points sparingly - only for lists of items
+- Write in short paragraphs (2-3 sentences max)
+- Highlight key insights or important data points
+- Remove redundant or low-value information
+- Use plain English - avoid jargon unless necessary
+- If multiple sources say similar things, consolidate into one clear statement
+- End with a brief takeaway
+
 IMPORTANT:
 - Copy selectedServiceIds and totalEstimatedCost EXACTLY from the planner output above
+- Focus on answering the user's specific question, not showing all available data
 `;
     },
   });

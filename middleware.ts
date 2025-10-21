@@ -4,7 +4,7 @@ import { paymentMiddleware, Network, Resource } from "x402-next";
 const facilitatorUrl = process.env.NEXT_PUBLIC_FACILITATOR_URL as Resource;
 const payTo = process.env.RESOURCE_WALLET_ADDRESS as Address;
 const network = process.env.NETWORK as Network;
-const solveTaskPrice = process.env.SOLVE_TASK_PRICE || "1.00";
+const solveTaskPrice = process.env.NEXT_PUBLIC_SOLVE_TASK_PRICE || "1.00";
 
 // The CDP API key ID and secret are required to use the mainnet facilitator
 if (!payTo || !process.env.CDP_API_KEY_ID || !process.env.CDP_API_KEY_SECRET) {
@@ -15,20 +15,6 @@ if (!payTo || !process.env.CDP_API_KEY_ID || !process.env.CDP_API_KEY_SECRET) {
 const baseMiddleware = paymentMiddleware(
   payTo,
   {
-    "/protected": {
-      price: "$0.001",
-      network: network,
-      config: {
-        description: "Access to protected content",
-      },
-    },
-    "/api/generate": {
-      price: "$0.0001",
-      network: network,
-      config: {
-        description: "AI generation service",
-      },
-    },
     "/api/solveTask": {
       price: `$${solveTaskPrice}`,
       network: network,
@@ -49,7 +35,7 @@ const baseMiddleware = paymentMiddleware(
   { url: facilitatorUrl },
   {
     appName: "Bazaaro",
-    // appLogo: "/assets/bazaaro.png",
+    appLogo: "/assets/bazaaro.png",
     // sessionTokenEndpoint: "/api/x402/session-token",
   },
 );
@@ -73,6 +59,6 @@ export async function middleware(request: any) {
 
 // Configure which paths the middleware should run on
 export const config = {
-  matcher: ["/protected/:path*", "/api/generate", "/api/solveTask", "/api/list"],
+  matcher: ["/api/solveTask", "/api/list"],
   runtime: "nodejs",
 };
