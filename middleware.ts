@@ -169,11 +169,7 @@ const baseMiddleware = paymentMiddleware(
       },
     },
   },
-  process.env.NEXT_PUBLIC_FACILITATOR_URL !== "" ? { url: facilitatorUrl } : facilitator,
-  {
-    appName: "Bazaaro",
-    appLogo: "/assets/bazaaro.png",
-  },
+  process.env.NEXT_PUBLIC_FACILITATOR_URL !== "" ? { url: facilitatorUrl } : facilitator
 );
 
 /**

@@ -63,15 +63,12 @@ export default function Home() {
           return;
         }
 
-        // Wrap fetch with x402 payment handling
-        console.log("Wallet client:", walletClient);
-        console.log("Wallet client type:", typeof walletClient);
-        console.log("Wallet client chain:", walletClient?.chain);
-        console.log("Wallet client account:", walletClient?.account);
-
+        // Set maxValue to support payments up to $1.00 USDC (1 * 10^6 base units)
+        const maxValueInBaseUnits = BigInt(1 * 10 ** 6); // 1.00 USDC
         const fetchWithPayment = wrapFetchWithPayment(
           fetch,
-          walletClient as unknown as Parameters<typeof wrapFetchWithPayment>[1]
+          walletClient as unknown as Parameters<typeof wrapFetchWithPayment>[1],
+          maxValueInBaseUnits
         );
 
         console.log("fetching with payment for prompt:", prompt);
@@ -142,8 +139,6 @@ export default function Home() {
           walletClient as unknown as Parameters<typeof wrapFetchWithPayment>[1]
         );
 
-        console.log("fetching list of services...");
-
         const apiResponse = await fetchWithPayment("/api/list", {
           method: "GET",
         });
@@ -186,8 +181,8 @@ export default function Home() {
             alt="Bazaaro Logo" 
             className="w-32 h-32 mx-auto mb-4 rounded-3xl shadow-lg"
           />
-          <h1 className="text-4xl font-bold mb-2 text-gray-900">Bazaaro API</h1>
-          <p className="text-lg text-gray-600">AI-powered x402 service aggregator</p>
+          <h1 className="text-4xl font-bold mb-2 text-gray-900">Bazaaro</h1>
+          <p className="text-lg text-gray-600">Solving your queries by browsing the x402 Bazaar</p>
         </div>
 
         {/* Wallet Connection */}
@@ -211,7 +206,7 @@ export default function Home() {
                 htmlFor="prompt"
                 className="block text-sm font-medium text-gray-700 mb-2"
               >
-                Bazaaro will route your query through appropriate x402 services and aggregate the results.
+                Bazaaro will smartly route your query through appropriate x402 services and aggregate the results
               </label>
               <input
                 id="prompt"
@@ -256,15 +251,6 @@ export default function Home() {
             {isLoadingList ? "Loading..." : `List All Services ($${process.env.NEXT_PUBLIC_LIST_PRICE || "0.0001"})`}
           </button>
         </div>
-
-        {/* Error Display */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-            <p className="text-sm text-red-800">
-              <strong>Error:</strong> {error}
-            </p>
-          </div>
-        )}
 
         {/* Response Display */}
         {response && (() => {
