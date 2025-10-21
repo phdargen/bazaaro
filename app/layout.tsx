@@ -16,6 +16,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'Bazaaro',
   description: 'Bazaaro - The x402 aggregator',
+  icons: {
+    icon: '/bazaaro.png',
+  },
 };
 
 export default function RootLayout({

@@ -6,9 +6,10 @@ import { getCachedServices } from "@/lib/redis/x402Cache";
 import dotenv from "dotenv";
 dotenv.config();
 
-// Calculate budget as 90% of endpoint price (keeping 10% profit)
+// Calculate budget based on profit margin (default 20%)
 const ENDPOINT_PRICE = parseFloat(process.env.SOLVE_TASK_PRICE || "1.00");
-const BUDGET = ENDPOINT_PRICE * 0.9;
+const PROFIT_MARGIN = parseFloat(process.env.PROFIT_MARGIN || "0.20");
+const BUDGET = ENDPOINT_PRICE * (1 - PROFIT_MARGIN);
 
 /**
  * Initialize AgentKit instance
@@ -112,19 +113,24 @@ export async function POST(request: NextRequest) {
     console.log("📦 Result:", JSON.stringify(result, null, 2));
 
     // Post-process: Transform service IDs to full resource details
-    const aggregatorResponse = result.find((r: { agent: string }) => r.agent === "aggregator_agent")?.response;
-    
+    const aggregatorResponse = result.find(
+      (r: { agent: string }) => r.agent === "aggregator_agent",
+    )?.response;
+
     if (aggregatorResponse) {
       try {
-        const parsed = typeof aggregatorResponse === "string" ? JSON.parse(aggregatorResponse) : aggregatorResponse;
-        
+        const parsed =
+          typeof aggregatorResponse === "string"
+            ? JSON.parse(aggregatorResponse)
+            : aggregatorResponse;
+
         // Transform selectedServiceIds to endpointsUsed with full details
         if (parsed.selectedServiceIds && Array.isArray(parsed.selectedServiceIds)) {
           const endpointsUsed = parsed.selectedServiceIds
             .map((selection: { id: number }) => {
               const service = servicesWithIds.find(s => s.id === selection.id);
               if (!service) return null;
-              
+
               return {
                 resource: service.resource,
                 description: service.description,
@@ -134,17 +140,19 @@ export async function POST(request: NextRequest) {
               };
             })
             .filter(Boolean);
-          
+
           // Calculate total cost
           const totalCostValue = endpointsUsed.reduce((sum, ep) => sum + (ep.costValue || 0), 0);
           const totalCost = `${totalCostValue.toFixed(2)} ${servicesWithIds[0]?.costCurrency || "USDC"}`;
-          
+
           // Add to parsed response
           parsed.endpointsUsed = endpointsUsed;
           parsed.totalCost = totalCost;
-          
+
           // Update the result array with enriched response
-          const aggregatorIndex = result.findIndex((r: { agent: string }) => r.agent === "aggregator_agent");
+          const aggregatorIndex = result.findIndex(
+            (r: { agent: string }) => r.agent === "aggregator_agent",
+          );
           if (aggregatorIndex !== -1) {
             result[aggregatorIndex].response = parsed;
           }

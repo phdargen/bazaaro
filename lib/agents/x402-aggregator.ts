@@ -27,9 +27,10 @@ interface ServiceWithId {
   network: string;
 }
 
-// Calculate budget as 80% of endpoint price (keeping 20% profit)
+// Calculate budget based on profit margin (default 20%)
 const ENDPOINT_PRICE = parseFloat(process.env.SOLVE_TASK_PRICE || "1.00");
-const BUDGET = ENDPOINT_PRICE * 0.8;
+const PROFIT_MARGIN = parseFloat(process.env.PROFIT_MARGIN || "0.20");
+const BUDGET = ENDPOINT_PRICE * (1 - PROFIT_MARGIN);
 
 /**
  * Creates and configures the x402 aggregator multi-agent workflow

@@ -13,16 +13,20 @@ export interface X402Metadata {
 }
 
 // Database service for x402 resources using Redis
+/**
+ *
+ */
 class X402ResourceDatabase {
   private readonly RESOURCE_KEY_PREFIX = "x402:resource:";
   private readonly RESOURCE_LIST_KEY = "x402:resources:all";
   private readonly METADATA_KEY = "x402:metadata";
 
-  private getResourceKey(resource: string): string {
-    // Use base64 encoding to handle special characters in URLs
-    return `${this.RESOURCE_KEY_PREFIX}${Buffer.from(resource).toString("base64")}`;
-  }
-
+  /**
+   * Find a resource by its URL
+   *
+   * @param resource - The resource URL to search for
+   * @returns The resource data or null if not found
+   */
   async findByResource(resource: string): Promise<X402Resource | null> {
     try {
       const key = this.getResourceKey(resource);
@@ -34,6 +38,12 @@ class X402ResourceDatabase {
     }
   }
 
+  /**
+   * Insert or update a resource in the database
+   *
+   * @param resourceData - The resource data to upsert (without id, createdAt, updatedAt)
+   * @returns The complete resource object with generated timestamps
+   */
   async upsertResource(
     resourceData: Omit<X402Resource, "id" | "createdAt" | "updatedAt">,
   ): Promise<X402Resource> {
@@ -57,6 +67,13 @@ class X402ResourceDatabase {
     }
   }
 
+  /**
+   * Update an existing resource by ID
+   *
+   * @param id - The resource ID to update
+   * @param updates - Partial resource data to update
+   * @returns The updated resource or null if not found
+   */
   async updateResource(id: string, updates: Partial<X402Resource>): Promise<X402Resource | null> {
     try {
       const existing = await redis.get<X402Resource>(id);
@@ -78,6 +95,11 @@ class X402ResourceDatabase {
     }
   }
 
+  /**
+   * Get all resources from the database
+   *
+   * @returns Array of all resources
+   */
   async getAllResources(): Promise<X402Resource[]> {
     try {
       const keys = await redis.smembers<string[]>(this.RESOURCE_LIST_KEY);
@@ -100,6 +122,11 @@ class X402ResourceDatabase {
     }
   }
 
+  /**
+   * Save metadata about the x402 database
+   *
+   * @param metadata - The metadata to save
+   */
   async saveMetadata(metadata: X402Metadata): Promise<void> {
     try {
       await redis.set(this.METADATA_KEY, metadata);
@@ -109,6 +136,11 @@ class X402ResourceDatabase {
     }
   }
 
+  /**
+   * Get metadata about the x402 database
+   *
+   * @returns The metadata or null if not found
+   */
   async getMetadata(): Promise<X402Metadata | null> {
     try {
       return await redis.get<X402Metadata>(this.METADATA_KEY);
@@ -116,6 +148,17 @@ class X402ResourceDatabase {
       console.error("Error getting metadata:", error);
       return null;
     }
+  }
+
+  /**
+   * Generate a Redis key for a given resource URL
+   *
+   * @param resource - The resource URL to generate a key for
+   * @returns The Redis key for the resource
+   */
+  private getResourceKey(resource: string): string {
+    // Use base64 encoding to handle special characters in URLs
+    return `${this.RESOURCE_KEY_PREFIX}${Buffer.from(resource).toString("base64")}`;
   }
 }
 
