@@ -48,7 +48,6 @@ async function getAgentKit(): Promise<AgentKit> {
  * within budget (keeping configurable profit margin). Returns synthesized answer with
  * detailed breakdown of services used, costs, and responses.
  *
- *
  * @param request - The Next.js request object with { prompt: string }
  * @returns JSON response with final answer, endpoints used, costs, and profit
  */

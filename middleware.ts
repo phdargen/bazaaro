@@ -29,7 +29,8 @@ const baseMiddleware = paymentMiddleware(
           bodyFields: {
             prompt: {
               type: "string",
-              description: "The task or question you want the AI aggregator to solve using available x402 services",
+              description:
+                "The task or question you want the AI aggregator to solve using available x402 services",
               required: true,
             },
           },
@@ -110,7 +111,8 @@ const baseMiddleware = paymentMiddleware(
           bodyFields: {
             maxUsdcPrice: {
               type: "number",
-              description: "Optional maximum price filter in USDC (e.g., 1.0 to only show services under $1.00)",
+              description:
+                "Optional maximum price filter in USDC (e.g., 1.0 to only show services under $1.00)",
               required: false,
             },
           },
@@ -169,7 +171,7 @@ const baseMiddleware = paymentMiddleware(
       },
     },
   },
-  process.env.NEXT_PUBLIC_FACILITATOR_URL !== "" ? { url: facilitatorUrl } : facilitator
+  process.env.NEXT_PUBLIC_FACILITATOR_URL !== "" ? { url: facilitatorUrl } : facilitator,
 );
 
 /**

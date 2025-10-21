@@ -56,6 +56,7 @@ interface PayAIResponse {
 
 /**
  * Discover x402 services from the PayAI facilitator network
+ *
  * @param _walletProvider - The wallet provider (unused, kept for API consistency)
  * @param network - The network to filter by (e.g., "base")
  * @returns Promise with formatted services data
@@ -102,7 +103,9 @@ export async function discoverX402ServicesPayAI(
         }
 
         // Convert from atomic units to whole units using viem
-        const costValue = Number(formatUnits(BigInt(matchingAccept.maxAmountRequired), USDC_DECIMALS));
+        const costValue = Number(
+          formatUnits(BigInt(matchingAccept.maxAmountRequired), USDC_DECIMALS),
+        );
         const costCurrency = "USDC";
         const costDisplay = `${costValue} USDC on ${network} network`;
 
@@ -134,4 +137,3 @@ export async function discoverX402ServicesPayAI(
     };
   }
 }
-
