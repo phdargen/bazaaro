@@ -46,7 +46,7 @@ export async function createX402AggregatorRunner(
   budget: number = BUDGET,
 ) {
   const model = process.env.LLM_MODEL || "gemini-2.0-flash-exp";
-  const model_executor = process.env.LLM_MODEL_EXECUTOR || "gemini-2.0-flash-exp"
+  const model_executor = process.env.LLM_MODEL_EXECUTOR || "gemini-2.0-flash-exp";
 
   // Get all tools converted from AgentKit actions
   const allTools = await getAdkTools(agentKit);
