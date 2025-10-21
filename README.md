@@ -1,13 +1,27 @@
 # Bazaaro - AI x402 Service Aggregator
 
-This is a Next.js application that demonstrates advanced x402 integration with AI agents. The app includes:
+**Bazaaro** is an intelligent AI-powered marketplace aggregator that automatically discovers, selects, and orchestrates multiple x402 paid API services to answer user queries. Think of it as a smart shopping assistant for the x402 protocol - users pay once, and Bazaaro intelligently routes their query through multiple relevant paid endpoints, aggregating all responses into a comprehensive answer while managing budgets and maximizing value.
+
+This Next.js application demonstrates advanced x402 integration with AI agents. The app includes:
 - **x402 paywall protection** using `x402-next` middleware
-- **AI agent task solving** using Coinbase AgentKit and ADK-TS
-- **x402 service aggregator** - An intelligent multi-agent workflow that discovers, plans, and calls multiple x402 endpoints within budget
+- **AI agent task solving** using Coinbase AgentKit and IQ AI's ADK-TS framework
+- **x402 service aggregator** - An intelligent multi-agent workflow that selects, calls, and synthesizes responses from multiple x402 endpoints within budget
+
+## Why IQ AI's ADK-TS?
+
+Bazaaro leverages **[IQ AI's Agent Development Kit for TypeScript (ADK-TS)](https://adk.iqai.com/docs/framework/get-started)** as the orchestration framework for its multi-agent workflow. ADK-TS was chosen for several key reasons:
+
+- **Sequential Agent Workflows**: ADK-TS provides first-class support for sequential multi-agent orchestration, allowing us to chain Planner → Executor → Aggregator agents with shared state management
+- **Type-Safe Agent Development**: Full TypeScript support ensures type safety across agent interactions, tool integrations, and state management
+- **Flexible Tool Integration**: Seamless integration with Coinbase AgentKit actions through ADK's tool abstraction, enabling x402 payment operations
+- **Production-Ready**: Built-in session management, structured outputs with Zod schemas, and comprehensive callback systems for workflow observability
+- **Developer Experience**: Intuitive `AgentBuilder` API and powerful agent configuration options (custom instructions, output schemas, inter-agent communication controls)
+
+The framework's modular architecture allowed us to build a sophisticated three-agent system that handles service discovery, intelligent planning, parallel API execution, and response synthesis - all with clean, maintainable TypeScript code.
 
 ## Prerequisites
 
-- Node.js v20+ (install via [nvm](https://github.com/nvm-sh/nvm))
+- Node.js v22+ (install via [nvm](https://github.com/nvm-sh/nvm))
 - npm (comes with Node.js)
 - A valid Ethereum address for receiving payments
 - Coinbase CDP API credentials
@@ -39,10 +53,12 @@ REDIS_TOKEN=your-redis-token
 
 # LLM Configuration
 LLM_MODEL=gemini-2.0-flash-exp          # Optional: default model for agents
+GOOGLE_API_KEY= # if using gemini
+OPENAI_API_KEY= # if using gpt
 
 # Pricing Configuration
-NEXT_PUBLIC_SOLVE_TASK_PRICE=1.00       # Price for /api/solveTask endpoint
-NEXT_PUBLIC_LIST_PRICE=0.0001           # Price for /api/list endpoint
+NEXT_PUBLIC_SOLVE_TASK_PRICE=1.00       # Price for /api/solveTask endpoint (default: $1.00)
+NEXT_PUBLIC_LIST_PRICE=0.001           # Price for /api/list endpoint (default: $0.001)
 PROFIT_MARGIN=0.20                      # Profit margin for solveTask (default 20%)
 ```
 
@@ -69,13 +85,23 @@ The app includes protected routes that require payment to access:
 
 ### 1. `/api/solveTask` - AI x402 Service Aggregator (default: $1.00)
 
-**The main feature**: An intelligent multi-agent system that aggregates multiple x402 services to solve user tasks.
+**The main feature**: An intelligent three-agent system that aggregates multiple x402 services to solve user tasks.
 
-**How it works:**
-1. **Discovery Agent**: Searches Redis cache for relevant x402 services within budget
-2. **Planning Agent**: Creates optimal budget allocation across selected services ($0.90 budget, keeping $0.10 profit)
-3. **Executor Agent**: Makes parallel x402 API calls with automatic payment handling
-4. **Aggregator Agent**: Synthesizes final answer with detailed cost breakdown
+**Multi-Agent Workflow (Planner → Executor → Aggregator):**
+
+1. **Planner Agent**: Analyzes the user's query and selects the most relevant x402 services from the cached catalog based on service descriptions and budget constraints ($0.80 available, keeping $0.20 profit with 20% margin)
+
+2. **Executor Agent**: Intelligently constructs API requests for each selected service (inferring required parameters from service schemas) and makes parallel x402 API calls with automatic payment handling via AgentKit
+
+3. **Aggregator Agent**: Synthesizes responses from all successful API calls into a comprehensive, well-formatted answer with detailed cost breakdown
+
+**Pre-Workflow Service Discovery:**
+Before the multi-agent workflow runs, services are pre-loaded from Redis cache. The cache is populated by a separate discovery process that:
+- Discovers x402 services from the primary x402 network facilitator
+- Fetches additional services from the PayAI facilitator
+- Automatically filters out test/development endpoints (questflow, staging.toolkit.dev, bazaaro)
+- Deduplicates entries, keeping only the most recently updated service records
+- Stores everything in Redis for fast runtime access
 
 **Request:**
 ```bash
@@ -131,14 +157,7 @@ npx tsx scripts/refresh-x402-cache.ts
 
 ### Automated Daily Refresh
 
-A GitHub Action workflow automatically refreshes the cache daily at 00:00 UTC. Configure these secrets in your repository:
-
-- `CDP_API_KEY_ID`
-- `CDP_API_KEY_SECRET`
-- `CDP_WALLET_SECRET`
-- `NETWORK_ID`
-- `REDIS_URL`
-- `REDIS_TOKEN`
+A GitHub Action workflow automatically refreshes the cache daily at 00:00 UTC. 
 
 The workflow is located at `.github/workflows/refresh-x402-cache.yml`.
 
@@ -146,18 +165,18 @@ The workflow is located at `.github/workflows/refresh-x402-cache.yml`.
 
 ### Multi-Agent Workflow
 
-The x402 aggregator uses ADK-TS sequential agent workflow:
+The x402 aggregator uses ADK-TS sequential agent workflow with three specialized agents:
 
 ```
 User Prompt
     ↓
-[Discovery Agent] → Finds relevant services in Redis cache
+Pre-loaded Services (from Redis cache)
     ↓
-[Planning Agent] → Creates budget allocation plan
+[Planner Agent] → Selects relevant services within budget
     ↓
-[Executor Agent] → Makes parallel x402 calls
+[Executor Agent] → Constructs requests & makes parallel x402 calls
     ↓
-[Aggregator Agent] → Synthesizes final answer
+[Aggregator Agent] → Synthesizes final answer with cost breakdown
     ↓
 Final Response
 ```
@@ -169,114 +188,3 @@ Final Response
 - **`lib/agents/`** - Multi-agent workflow configuration
 - **`lib/actions/x402/`** - x402 action providers and utilities
 - **`scripts/`** - Maintenance scripts (cache refresh)
-
-## Middleware Configuration
-
-The x402 middleware protects the API endpoints by requiring payment before access:
-
-```typescript
-// middleware.ts
-import { paymentMiddleware, Network, Resource } from "x402-next";
-
-const payTo = process.env.RESOURCE_WALLET_ADDRESS as Address;
-const solveTaskPrice = process.env.NEXT_PUBLIC_SOLVE_TASK_PRICE || "1.00";
-const listPrice = process.env.NEXT_PUBLIC_LIST_PRICE || "0.0001";
-
-export const middleware = paymentMiddleware(
-  payTo,
-  {
-    "/api/solveTask": {
-      price: `$${solveTaskPrice}`,
-      network: "base",
-      config: {
-        description: "AI agent x402 service aggregator",
-      },
-    },
-    "/api/list": {
-      price: `$${listPrice}`,
-      network: "base",
-      config: {
-        description: "x402 services discovery service",
-      },
-    },
-  },
-  { url: facilitatorUrl }
-);
-
-// Configure which paths the middleware should run on
-export const config = {
-  matcher: ["/api/solveTask", "/api/list"],
-  runtime: "nodejs",
-};
-```
-
-## Response Format
-
-### Payment Required (402)
-```json
-{
-  "error": "X-PAYMENT header is required",
-  "paymentRequirements": {
-    "scheme": "exact",
-    "network": "base",
-    "maxAmountRequired": "1000000",
-    "resource": "http://localhost:3000/api/solveTask",
-    "description": "AI agent x402 service aggregator",
-    "mimeType": "",
-    "payTo": "0xYourAddress",
-    "maxTimeoutSeconds": 60,
-    "asset": "0x...",
-    "outputSchema": null,
-    "extra": null
-  }
-}
-```
-
-### Successful Response
-```ts
-// Headers
-{
-  "X-PAYMENT-RESPONSE": "..." // Encoded response object
-}
-```
-
-## Extending the Example
-
-To add more protected routes, update the middleware configuration:
-
-```typescript
-const solveTaskPrice = process.env.NEXT_PUBLIC_SOLVE_TASK_PRICE || "1.00";
-const listPrice = process.env.NEXT_PUBLIC_LIST_PRICE || "0.0001";
-
-export const middleware = paymentMiddleware(
-  payTo,
-  {
-    "/api/solveTask": {
-      price: `$${solveTaskPrice}`,
-      network: "base",
-      config: {
-        description: "AI agent x402 service aggregator",
-      },
-    },
-    "/api/list": {
-      price: `$${listPrice}`,
-      network: "base",
-      config: {
-        description: "x402 services discovery service",
-      },
-    },
-    "/api/premium": {
-      price: "$0.01", // Or use an env var: process.env.NEXT_PUBLIC_PREMIUM_PRICE
-      network: "base",
-      config: {
-        description: "Premium API access",
-      },
-    },
-  }
-);
-
-export const config = {
-  matcher: ["/api/solveTask", "/api/list", "/api/premium"],
-  runtime: "nodejs",
-};
-```
