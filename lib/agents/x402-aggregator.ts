@@ -46,6 +46,7 @@ export async function createX402AggregatorRunner(
   budget: number = BUDGET,
 ) {
   const model = process.env.LLM_MODEL || "gemini-2.0-flash-exp";
+  const model_executor = process.env.LLM_MODEL_EXECUTOR || "gemini-2.0-flash-exp"
 
   // Get all tools converted from AgentKit actions
   const allTools = await getAdkTools(agentKit);
@@ -115,7 +116,7 @@ IMPORTANT:
     name: "executor_agent",
     description:
       "Intelligently constructs API requests and executes x402 API calls in parallel with automatic payment handling",
-    model,
+    model: model_executor,
     tools: executorTool,
     disallowTransferToParent: true,
     disallowTransferToPeers: true,
@@ -169,7 +170,7 @@ IMPORTANT:
         })
         .join("\n\n");
 
-      return `You are an intelligent execution agent. Your task is to construct proper API requests, execute them, and format the results.
+      return `You are an intelligent execution agent. Your task is to construct proper API requests, execute them with the execute_parallel_x402_calls tool and format the results.
 
 USER'S ORIGINAL TASK:
 "${userTask}"
@@ -217,15 +218,19 @@ RESPONSE FORMATTING RULES:
 - Include status field to indicate success or error
 - If a service call fails, include error message in the data field
 
-CRITICAL RULES:
+IMPORTANT:
 - READ each field's description and type carefully
 - THINK about what value makes sense for that specific field
 - If options are provided, you MUST strictly follow the options provided
 - Required fields MUST have appropriate values
-- This is an automated script, never ask clarifying questions but execute the task to the best of your ability
 - When you constructed the API requests, call the execute_parallel_x402_calls tool with the endpoints array
-- DO NOT ask for permission or clarification, just execute the task to the best of your ability
-- After execution, format the results as specified above before returning them
+
+ABSOLUTELY CRITICAL:
+- You always have to follow all these steps in order and without skipping any:  
+   - Construct the API requests
+   - Call the execute_parallel_x402_calls tool with the endpoints array
+   - Format the results as specified above
+- You must not ask for permission or clarification, just execute the task to the best of your ability
 `;
     },
   });

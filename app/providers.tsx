@@ -12,8 +12,8 @@ export function Providers(props: { children: ReactNode }) {
       config={{
         appearance: {
           mode: "auto",
-          logo: "bazaaro.png",
-          name: "Bazaaro x402 Demo",
+          logo: "https://bazaaro-agent.vercel.app/bazaaro.png",
+          name: "Bazaaro",
           theme: 'default',
         },
         wallet: {
